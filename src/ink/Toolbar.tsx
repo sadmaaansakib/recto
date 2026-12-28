@@ -152,7 +152,7 @@ const KINDS: { id: PenKind; name: string; note: string }[] = [
 
 function PenSettings({ onClose }: { onClose: () => void }) {
   const t = useTools(), pen = tools.pen();
-  const flag = (key: "finger" | "tidy" | "scribble", name: string, note: string) => (
+  const flag = (key: "finger" | "fingerScroll" | "tidy" | "scribble", name: string, note: string) => (
     <label className="check-row">
       <input type="checkbox" checked={t[key]} onChange={(e) => tools.set({ [key]: e.target.checked })} />
       <span>{name}<small>{note}</small></span>
@@ -180,6 +180,7 @@ function PenSettings({ onClose }: { onClose: () => void }) {
       {flag("scribble", "Scribble to erase", "Scribble back and forth over something to rub it out.")}
       {flag("tidy", "Hold to tidy shapes", "Pause at the end of a line or circle to straighten it.")}
       {flag("finger", "Draw with finger", "When off, fingers only move the page.")}
+      {!t.finger && flag("fingerScroll", "Scroll with one finger", "Turn this off if your hand moves the page while you write. Two fingers will still move and zoom it.")}
       {t.pens.length > 1 && <footer><button type="button" className="danger" onClick={() => { tools.dropPen(); onClose(); }}>Delete this pen</button></footer>}
     </Dialog>
   );

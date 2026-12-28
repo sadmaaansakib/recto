@@ -25,6 +25,8 @@ export type Tools = {
   /** Fingers draw until a pen is seen; after that they only move the page, so a resting palm is safe. */
   finger: boolean;
   penSeen: boolean;
+  /** One finger moves the page. When off it takes two, so a resting hand never can. */
+  fingerScroll: boolean;
   /** Holding still at the end of a stroke turns it into a neat shape. */
   tidy: boolean;
   /** Scribbling back and forth over ink rubs it out. */
@@ -48,7 +50,7 @@ const initial: Tools = {
   ],
   at: 0, marker: { c: MARKERS[0], w: 22 }, shape: "rect", sticker: "⭐", tape: "#7fa89c", textSize: 20,
   rubPart: false, rubSize: 10, rubMarkerOnly: false, pick: { pen: true, marker: true, rest: true },
-  finger: true, penSeen: false, tidy: true, scribble: true, night: false, pressure: "low",
+  finger: true, penSeen: false, fingerScroll: true, tidy: true, scribble: true, night: false, pressure: "low",
 };
 const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
 let state: Tools = { ...initial, ...saved };

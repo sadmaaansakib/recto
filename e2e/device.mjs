@@ -35,7 +35,7 @@ const pen = (pts, buttons = 1) => page.evaluate(({ pts, buttons }) => {
   for (const p of pts.slice(1)) fire("pointermove", p, buttons);
   fire("pointerup", pts.at(-1), 0);
 }, { pts, buttons });
-const shotHash = () => page.locator(".ink canvas").first().evaluate((c) => c.toDataURL().length);
+const shotHash = () => page.locator(".ink canvas").first().evaluate((c) => { let h = 0; for (const x of c.toDataURL()) h = (h * 31 + x.charCodeAt(0)) | 0; return h; });
 const ok = (s) => console.log("ok  ", s);
 
 await swipe([300, 300], [500, 340]);
@@ -87,11 +87,43 @@ for (let i = 0; i < 12; i++) await page.keyboard.press("Control+z");
 await page.waitForTimeout(150);
 assert.equal((await els()).length, 2); ok("ballpoint, fountain pen, pencil and brush all write");
 
+// A hand resting on the page while writing must not move it.
+const word = [[200, 900, 0.5], [240, 910, 0.5], [280, 900, 0.5]];
+const undoWord = async () => { await page.keyboard.press("Control+z"); await page.waitForTimeout(100); };
+const calm = await shotHash();
+await pen(word);
+await swipe([500, 1000], [500, 800]);
+await undoWord();
+assert.equal(await shotHash(), calm);
+await page.waitForTimeout(900);
+await touch("touchStart", [[500, 1000]]);
+await touch("touchMove", [[504, 1006]]);
+await page.waitForTimeout(80);
+assert.equal(await shotHash(), calm);
+await touch("touchMove", [[500, 960]]);
+await touch("touchMove", [[500, 900]]);
+await page.waitForTimeout(80);
+assert.notEqual(await shotHash(), calm);
+await pen(word);
+await touch("touchMove", [[500, 700]]);
+await touch("touchEnd", []);
+await undoWord();
+assert.equal(await shotHash(), calm); ok("a resting hand doesn't move the page, before, during or after a stroke");
+await page.waitForTimeout(900);
+
 const before = await shotHash();
 await swipe([400, 800], [400, 500]);
 assert.equal((await els()).length, 2);
 assert.notEqual(await shotHash(), before); ok("after the pen, a finger scrolls instead of drawing");
 await swipe([400, 500], [400, 860]);
+
+await page.waitForTimeout(100);
+const setScroll = async () => { await page.getByRole("button", { name: "Pen settings" }).click(); await page.getByText("Scroll with one finger").click(); await page.getByRole("button", { name: "Close" }).click(); };
+await setScroll();
+const fixed = await shotHash();
+await swipe([400, 800], [400, 500]);
+await page.waitForTimeout(100);
+assert.equal(await shotHash(), fixed); ok("one-finger scrolling can be turned off");
 
 const zoomed = await shotHash();
 await touch("touchStart", [[350, 500], [450, 500]]);
@@ -100,6 +132,7 @@ await touch("touchEnd", []);
 await page.waitForTimeout(150);
 assert.notEqual(await shotHash(), zoomed);
 assert.equal((await els()).length, 2); ok("two fingers zoom without leaving marks");
+await setScroll();
 await page.keyboard.press("Control+0");
 await page.waitForTimeout(150);
 

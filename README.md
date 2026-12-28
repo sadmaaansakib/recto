@@ -41,7 +41,7 @@ This is optional. The person who made the first account opens their account page
 
 ## Install on a tablet
 
-Open the address in Chrome (Android) or Safari (iPad) and choose **Add to Home screen**. The first time you use a pen, fingers switch to moving the page, so a resting palm leaves no marks.
+Open the address in Chrome (Android) or Safari (iPad) and choose **Add to Home screen**. The first time you use a pen, fingers switch to moving the page, so a resting palm leaves no marks. Touches made while you write are ignored. If your hand still moves the page, turn off **Scroll with one finger** in Pen settings and use two fingers.
 
 ## Shortcuts
 

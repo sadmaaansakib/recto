@@ -23,7 +23,7 @@ type Action =
   | { t: "move"; from: Pt; dx: number; dy: number }
   | { t: "scale"; from: Pt; k: number }
   | { t: "box"; page: Page; from: Pt; to: Pt; tool: "tape" | "cut" }
-  | { t: "pan"; from: Pt; view: Pt; start: Pt; at: number };
+  | { t: "pan"; from: Pt; view: Pt; start: Pt; at: number; hold?: "slop" | "still" };
 
 export type InkHandle = {
   undo(): void;
@@ -36,6 +36,10 @@ export type InkHandle = {
 
 const GAP = 28;
 const HANDLE = 9;
+/** Touches this soon (ms) after the pen are the writing hand, not a wish to scroll. */
+const WRITING = 800;
+/** A contact this wide (px) is a palm, and a finger must travel this far (px) before the page follows it. */
+const PALM = 80, SLOP = 12;
 /** A brush swells, so it needs a bigger tip than a pen; a shape's line is drawn at three quarters of its width. */
 const BRUSH = 1.75, SHAPE = 4 / 3;
 const views = new Map<string, { x: number; y: number; scale: number }>();
@@ -140,6 +144,9 @@ function createEngine(o: {
   const redoStack: typeof undoStack = [];
   const lifted = new Set<string>();
   const touches = new Map<number, Pt>();
+  /** When the pen was last on or just above the glass, and where the page was before a hand touched it. */
+  let penAt = -Infinity;
+  let beforeTouch: { at: number; view: typeof view } | null = null;
   const sorted = new WeakMap<Rec[], PElement[]>();
 
   let size = { w: 0, h: 0, dpr: 1 };
@@ -655,6 +662,11 @@ function createEngine(o: {
         action.to = on(action.page, s);
         break;
       case "pan":
+        if (action.hold) {
+          if (action.hold === "still" || Math.hypot(s.x - action.from.x, s.y - action.from.y) < SLOP) return;
+          action.hold = undefined;
+          action.from = s;
+        }
         view.x = action.view.x - (s.x - action.from.x) / view.scale;
         view.y = action.view.y - (s.y - action.from.y) / view.scale;
         clampView();
@@ -732,6 +744,9 @@ function createEngine(o: {
     try { live.setPointerCapture(e.pointerId); } catch { /* the pointer already lifted */ }
     if (e.pointerType === "touch") {
       if (activePointer >= 0 && !touches.size) return;
+      // While someone is writing, a touch is the side of their hand. It is ignored until it lifts.
+      if (performance.now() - penAt < WRITING || (tools.get().penSeen && Math.max(e.width, e.height) > PALM)) return;
+      if (!touches.size) beforeTouch = { at: performance.now(), view: { ...view } };
       touches.set(e.pointerId, s);
       if (touches.size === 2) {
         cancel();
@@ -741,12 +756,20 @@ function createEngine(o: {
       }
       if (touches.size > 2) return;
       activePointer = e.pointerId;
-      if (!tools.get().finger) return startPan(s);
+      const { finger, fingerScroll, tool } = tools.get();
+      if (!finger) {
+        startPan(s);
+        if (tool !== "hand" && !locked() && action?.t === "pan") action.hold = fingerScroll ? "slop" : "still";
+        return;
+      }
       if (tools.get().tool === "text" && !locked()) return;
       return begin(e, s);
     }
     if (e.pointerType === "pen") {
       tools.sawPen();
+      // The hand often lands just before the pen. Put back whatever it moved.
+      if (touches.size && beforeTouch && performance.now() - beforeTouch.at < 1500) view = beforeTouch.view;
+      penAt = performance.now();
       if (action) cancel();
       touches.clear();
       pinch = null;
@@ -760,6 +783,7 @@ function createEngine(o: {
   let sent = 0;
   function move(e: PointerEvent) {
     const s = local(e);
+    if (e.pointerType === "pen") penAt = performance.now();
     if (e.pointerType === "touch" && touches.has(e.pointerId)) touches.set(e.pointerId, s);
     if (pinch && touches.size >= 2) {
       const [a, b] = [...touches.values()];
@@ -784,6 +808,7 @@ function createEngine(o: {
     if (e.pointerId === activePointer) step(e);
   }
   function up(e: PointerEvent) {
+    if (e.pointerType === "pen") penAt = performance.now();
     const touch = touches.delete(e.pointerId);
     if (touch && pinch) {
       if (touches.size < 2) {
