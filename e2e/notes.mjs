@@ -60,6 +60,12 @@ try {
   await draw([[300, 340], [700, 345]]);
   await until(async () => (await els()).some((e) => e.c === "#ff00aa" && e.nib === "pencil"), "a new pen in any colour");
   assert.equal(await page.getByRole("radiogroup", { name: "My pens" }).getByRole("radio").count(), 5); ok("a case of pens, any colour");
+  const pens = page.getByRole("radiogroup", { name: "My pens" }).getByRole("radio");
+  await btn("New pen").click();
+  await btn("Delete this pen").click();
+  assert.equal(await pens.count(), 5);
+  assert.equal(await pens.nth(4).getAttribute("aria-checked"), "true"); ok("delete a pen, and the next one is in hand");
+  await shot("28-pens");
 
   await btn("Eraser").click();
   await btn("Only what I touch").click();

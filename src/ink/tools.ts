@@ -70,6 +70,9 @@ export const tools = {
   setPen(p: Partial<Pen>) {
     tools.set({ pens: state.pens.map((x, i) => (i === state.at ? { ...x, ...p } : x)) });
   },
+  dropPen() {
+    if (state.pens.length > 1) tools.set({ pens: state.pens.filter((_, i) => i !== state.at), at: Math.min(state.at, state.pens.length - 2) });
+  },
   sawPen() {
     if (!state.penSeen) tools.set({ penSeen: true, finger: false });
   },

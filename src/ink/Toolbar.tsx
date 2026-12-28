@@ -1,4 +1,4 @@
-import { Eraser, EyeOff, Hand, Highlighter, Lasso, PenLine, Pipette, Plus, Scissors, Shapes, SlidersHorizontal, Sticker, Type } from "lucide-react";
+import { Eraser, EyeOff, Hand, Highlighter, Lasso, PenLine, Pipette, Plus, Scissors, Shapes, SlidersHorizontal, Sticker, Trash2, Type } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "../ui/ui.tsx";
 import { outline } from "./geometry.ts";
@@ -96,6 +96,7 @@ function Options() {
             <button key={i} className="pen" role="radio" aria-checked={i === t.at} aria-label={`Pen ${i + 1}, ${KINDS.find((k) => k.id === p.kind)!.name}`} title={KINDS.find((k) => k.id === p.kind)!.name} onClick={() => tools.set({ at: i })}><PenArt pen={p} /></button>
           ))}
           {t.pens.length < 8 && <button className="icon" aria-label="New pen" title="New pen, copied from this one" onClick={() => tools.set({ pens: [...t.pens, { ...pen }], at: t.pens.length })}><Plus /></button>}
+          {t.pens.length > 1 && <button className="icon" aria-label="Delete this pen" title="Delete this pen" onClick={tools.dropPen}><Trash2 /></button>}
         </div>
       )}
       <div className="tools">
@@ -179,7 +180,7 @@ function PenSettings({ onClose }: { onClose: () => void }) {
       {flag("scribble", "Scribble to erase", "Scribble back and forth over something to rub it out.")}
       {flag("tidy", "Hold to tidy shapes", "Pause at the end of a line or circle to straighten it.")}
       {flag("finger", "Draw with finger", "When off, fingers only move the page.")}
-      {t.pens.length > 1 && <footer><button type="button" className="danger" onClick={() => { tools.set({ pens: t.pens.filter((_, i) => i !== t.at), at: Math.max(0, t.at - 1) }); onClose(); }}>Remove this pen</button></footer>}
+      {t.pens.length > 1 && <footer><button type="button" className="danger" onClick={() => { tools.dropPen(); onClose(); }}>Delete this pen</button></footer>}
     </Dialog>
   );
 }
