@@ -331,7 +331,7 @@ await step("a second device gets everything, PDF included", async () => {
 await step("save a notebook as PDF", async () => {
   await ana.page.goto(`${URL_}/notebook/${notes}`);
   await ana.page.locator(".ink-live").waitFor();
-  const [d] = await Promise.all([ana.page.waitForEvent("download"), ana.page.getByLabel("Save as PDF").click()]);
+  const [d] = await Promise.all([ana.page.waitForEvent("download"), (async () => { await tool(ana, "Make a PDF"); await tool(ana, "Make PDF"); await tool(ana, "Save PDF"); })()]);
   assert.equal(d.suggestedFilename(), "Graph theory.pdf");
 });
 

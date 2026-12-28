@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { MAX_FILE_BYTES } from "../shared/protocol.ts";
 import type { Env } from "./env.ts";
+import { consentUrl, redeem } from "./google.ts";
 
 export { Directory } from "./directory.ts";
 export { Space } from "./space.ts";
@@ -65,6 +66,51 @@ app.post("/signout", async (c) => {
 });
 
 app.get("/me", async (c) => c.json(await directory(c).me(c.var.user.id)));
+
+const driveReturn = (c: Context<App>) => new URL("/api/drive/callback", c.req.url).href;
+
+app.post("/drive/setup", async (c) => {
+  const b = await c.req.json<Record<string, string>>();
+  const id = String(b.id ?? "").trim(), secret = String(b.secret ?? "").trim();
+  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) return c.json({ error: "That isn't a client ID. It ends in .apps.googleusercontent.com." }, 400);
+  if (!/^[\w-]{10,200}$/.test(secret)) return c.json({ error: "That client secret doesn't look right. Copy it again from Google." }, 400);
+  if (!(await directory(c).setUpGoogle(c.var.user.id, { id, secret })))
+    return c.json({ error: "Only the person who made the first account can set this up." }, 403);
+  return c.json({ ok: true });
+});
+
+app.get("/drive/connect", async (c) => {
+  const google = await directory(c).googleApp();
+  if (!google) return c.redirect("/account?drive=failed");
+  // Google hands this back, which proves the reply belongs to this browser.
+  const state = crypto.randomUUID();
+  setCookie(c, "recto_drive", state, { httpOnly: true, sameSite: "Lax", path: "/api/drive", maxAge: 600, secure: new URL(c.req.url).protocol === "https:" });
+  return c.redirect(consentUrl(google, driveReturn(c), state));
+});
+
+app.get("/drive/callback", async (c) => {
+  const state = getCookie(c, "recto_drive"), code = c.req.query("code");
+  deleteCookie(c, "recto_drive", { path: "/api/drive" });
+  const google = await directory(c).googleApp();
+  if (!google || !state || state !== c.req.query("state") || !code) return c.redirect("/account?drive=failed");
+  const refresh = await redeem(google, code, driveReturn(c));
+  if (!refresh) return c.redirect("/account?drive=failed");
+  await directory(c).connectDrive(c.var.user.id, refresh);
+  return c.redirect("/account?drive=on");
+});
+
+app.post("/drive/token", async (c) => {
+  const t = await directory(c).driveToken(c.var.user.id);
+  if (t === "gone") return c.json({ error: "Google Drive needs connecting again. Open your account page.", reconnect: true }, 409);
+  if (t === "later") return c.json({ error: "Google didn't answer. It will be tried again." }, 502);
+  c.header("cache-control", "no-store");
+  return c.json(t);
+});
+
+app.post("/drive/disconnect", async (c) => {
+  await directory(c).disconnectDrive(c.var.user.id);
+  return c.json({ ok: true });
+});
 
 app.post("/circles", async (c) => {
   const name = String((await c.req.json<any>()).name ?? "").trim().slice(0, 60);

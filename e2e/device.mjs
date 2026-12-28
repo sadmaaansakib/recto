@@ -51,7 +51,7 @@ const low = swing(newest(list));
 assert.ok(low > 0.2 && low < 0.35, `low pressure swing ${low}`); ok("the pen records gentle pressure by default");
 for (const [level, min, max] of [["High", 0.75, 0.85], ["Off", 0, 0]]) {
   await page.getByRole("button", { name: "Pen settings" }).click();
-  await page.getByRole("radio", { name: level }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: level, exact: true }).click();
   await page.getByRole("button", { name: "Close" }).click();
   await pen([[300, 520, 0.1], [340, 530, 0.4], [400, 525, 0.9], [470, 540, 0.3]]);
   await page.waitForTimeout(150);
@@ -72,20 +72,20 @@ const script = (x, y) => {
   for (let i = 0; i <= 44; i++) out[2].push([x + 300 + 15 * Math.cos(i / 6.6), y + 15 * Math.sin(i / 6.6), 0.4]);
   return out;
 };
-for (const [n, name] of ["Ballpoint", "Fountain pen", "Brush pen"].entries()) {
+for (const [n, name] of ["Ballpoint", "Fountain pen", "Pencil", "Brush pen"].entries()) {
   await page.getByRole("button", { name: "Pen settings" }).click();
-  await page.getByRole("radio", { name: "Low" }).click();
-  await page.getByRole("radio", { name }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Low", exact: true }).click();
+  await page.getByRole("dialog").getByRole("radio", { name, exact: true }).click();
   if (!n) await page.screenshot({ path: new URL("./out/14-pen-settings.png", import.meta.url).pathname });
   await page.getByRole("button", { name: "Close" }).click();
   for (const s of script(180, 640 + n * 90)) await pen(s);
 }
 await page.waitForTimeout(150);
-await page.screenshot({ path: new URL("./out/17-pens.png", import.meta.url).pathname, clip: { x: 150, y: 640, width: 420, height: 310 } });
-assert.deepEqual((await els()).sort((a, b) => a.z - b.z).slice(-9).map((e) => e.nib ?? "brush"), ["ball", "ball", "ball", "fountain", "fountain", "fountain", "brush", "brush", "brush"]);
-for (let i = 0; i < 9; i++) await page.keyboard.press("Control+z");
+await page.screenshot({ path: new URL("./out/17-pens.png", import.meta.url).pathname, clip: { x: 150, y: 640, width: 420, height: 400 } });
+assert.deepEqual((await els()).sort((a, b) => a.z - b.z).slice(-12).map((e) => e.nib ?? "brush"), ["ball", "ball", "ball", "fountain", "fountain", "fountain", "pencil", "pencil", "pencil", "brush", "brush", "brush"]);
+for (let i = 0; i < 12; i++) await page.keyboard.press("Control+z");
 await page.waitForTimeout(150);
-assert.equal((await els()).length, 2); ok("ballpoint, fountain pen and brush all write");
+assert.equal((await els()).length, 2); ok("ballpoint, fountain pen, pencil and brush all write");
 
 const before = await shotHash();
 await swipe([400, 800], [400, 500]);

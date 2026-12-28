@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { drawPaper, TINTS } from "../ink/render.ts";
 import { useLocation } from "wouter";
 import type { Paper } from "../ink/types.ts";
-import { COLORS, createCourse, createNotebook, createQuestion, importPdf, type Course, type Notebook } from "../lib/model.ts";
+import { A4, COLORS, createCourse, createNotebook, createQuestion, importPdf, newPage, type Course, type Notebook } from "../lib/model.ts";
+import { queueDrive } from "../lib/drive.ts";
 import { newId } from "../lib/ids.ts";
 import { libraryId } from "../lib/session.ts";
 import { useRecs, useSpace } from "../lib/space.ts";
@@ -10,16 +12,34 @@ import { complain, Dialog, Field, toast } from "./ui.tsx";
 export const PAPERS: { id: Paper; name: string }[] = [
   { id: "ruled", name: "Ruled" }, { id: "grid", name: "Grid" }, { id: "dots", name: "Dots" },
   { id: "cornell", name: "Cornell" }, { id: "blank", name: "Blank" },
+  { id: "narrow", name: "Narrow" }, { id: "iso", name: "Isometric" }, { id: "music", name: "Music" },
+  { id: "todo", name: "To do" }, { id: "day", name: "Day plan" }, { id: "week", name: "Week plan" },
 ];
-export function PaperPicker({ value, onChange }: { value: Paper | null; onChange: (p: Paper) => void }) {
+/** The real page, drawn small. */
+function PaperThumb({ paper, tint }: { paper: Paper; tint: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current!, x = c.getContext("2d")!, k = c.width / A4.w;
+    x.setTransform(k, 0, 0, k, 0, 0);
+    drawPaper(x, { ...A4, paper, tint }, k);
+  }, [paper, tint]);
+  return <canvas ref={ref} className="swatch-paper" width={160} height={226} aria-hidden="true" />;
+}
+const TINT_NAMES = ["White", "Cream", "Pale blue", "Pale green"];
+export function PaperPicker({ value, onChange, tint, onTint }: { value: Paper | null; onChange: (p: Paper) => void; tint: string; onTint: (t: string) => void }) {
   return (
+    <>
+    <div className="tints" role="radiogroup" aria-label="Paper colour">
+      {TINTS.map((c, i) => <button key={c} type="button" role="radio" aria-checked={tint === c} onClick={() => onTint(c)}><i style={{ background: c }} />{TINT_NAMES[i]}</button>)}
+    </div>
     <div className="papers" role="radiogroup" aria-label="Paper">
       {PAPERS.map((p) => (
         <button type="button" key={p.id} role="radio" aria-checked={value === p.id} onClick={() => onChange(p.id)}>
-          <i className={"swatch-paper " + p.id} />{p.name}
+          <PaperThumb paper={p.id} tint={tint} />{p.name}
         </button>
       ))}
     </div>
+    </>
   );
 }
 
@@ -59,16 +79,17 @@ export function NotebookForm({ course, onClose }: { course: string; onClose: () 
   const [, go] = useLocation();
   const [title, setTitle] = useState("");
   const [paper, setPaper] = useState<Paper>("ruled");
+  const [tint, setTint] = useState(TINTS[0]);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <Dialog title="New notebook" onClose={onClose}>
+    <Dialog wide title="New notebook" onClose={onClose}>
       <form onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
         try {
           const id = newId("n_");
-          const pages = file ? await importPdf(id, file, 1) : undefined;
+          const pages = file ? await importPdf(id, file, 1) : [newPage(1, paper, tint)];
           createNotebook(lib, title.trim() || file?.name.replace(/\.pdf$/i, "") || "Untitled", course, paper, pages, id);
           go("/notebook/" + id);
           onClose();
@@ -78,7 +99,7 @@ export function NotebookForm({ course, onClose }: { course: string; onClose: () 
         }
       }}>
         <Field label="Title"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={file?.name.replace(/\.pdf$/i, "") ?? "Lecture notes"} /></Field>
-        {!file && <PaperPicker value={paper} onChange={setPaper} />}
+        {!file && <PaperPicker value={paper} onChange={setPaper} tint={tint} onTint={setTint} />}
         <Field label="Or start from a PDF" hint="Slides, a chapter or a past paper. You write directly on its pages.">
           <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </Field>
@@ -154,7 +175,7 @@ export function NotebookSettings({ id, data, onClose }: { id: string; data: Note
   const [sure, setSure] = useState(false);
   return (
     <Dialog title="Notebook details" onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); lib.patch(id, { title: f.title.trim() || "Untitled", course: f.course }); onClose(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); lib.patch(id, { title: f.title.trim() || "Untitled", course: f.course }); queueDrive(id, 3000); onClose(); }}>
         <Field label="Title"><input autoFocus value={f.title} onChange={(e) => set({ ...f, title: e.target.value })} /></Field>
         <Field label="Course">
           <select value={f.course} onChange={(e) => set({ ...f, course: e.target.value })}>

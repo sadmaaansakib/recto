@@ -1,8 +1,10 @@
 import type { Nib } from "./nib.ts";
 
-export type Paper = "blank" | "ruled" | "grid" | "dots" | "cornell";
+export type Paper = "blank" | "ruled" | "grid" | "dots" | "cornell" | "narrow" | "iso" | "music" | "todo" | "day" | "week";
 export type PageData = {
   order: number; w: number; h: number; paper: Paper;
+  /** Paper colour, white if absent. */
+  tint?: string;
   file?: string; pdfPage?: number; text?: string;
 };
 

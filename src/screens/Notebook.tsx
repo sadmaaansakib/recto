@@ -1,17 +1,20 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Download, FilePlus2, ImagePlus, PanelLeft, Redo2, Settings2, Trash2, Undo2, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, FileDown, FilePlus2, ImagePlus, Moon, PanelLeft, Redo2, Settings2, Sun, Trash2, Undo2, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "wouter";
 import type { Rec } from "../../shared/protocol.ts";
 import { InkCanvas, peerColor, type InkHandle } from "../ink/InkCanvas.tsx";
 import { Toolbar } from "../ink/Toolbar.tsx";
+import { TINTS } from "../ink/render.ts";
+import { tools, useTools } from "../ink/tools.ts";
 import type { El, PageData, Paper } from "../ink/types.ts";
-import { download, exportPdf } from "../lib/export.ts";
+import { queueDrive, useDrive } from "../lib/drive.ts";
 import { addFile } from "../lib/files.ts";
-import { nextRev } from "../lib/ids.ts";
+import { newId, nextRev } from "../lib/ids.ts";
 import { addPages, importPdf, newPage, sortPages, type Course, type Notebook } from "../lib/model.ts";
 import { api, libraryId, refreshMe, useMe } from "../lib/session.ts";
 import { useRec, useRecs, useSpace, useStatus, type Space } from "../lib/space.ts";
 import { NotebookSettings, PaperPicker, QuestionForm } from "../ui/forms.tsx";
+import { PdfDialog } from "../ui/pdf-dialog.tsx";
 import { complain, Dialog, ordered, PageView, plural, toast } from "../ui/ui.tsx";
 
 export default function NotebookScreen({ id }: { id: string }) {
@@ -27,9 +30,13 @@ export default function NotebookScreen({ id }: { id: string }) {
   const [at, setAt] = useState(0);
   const [can, setCan] = useState({ undo: false, redo: false });
   const [strip, setStrip] = useState(false);
-  const [dialog, setDialog] = useState<"page" | "share" | "settings" | null>(null);
+  const [dialog, setDialog] = useState<"page" | "share" | "settings" | "pdf" | null>(null);
   const [cut, setCut] = useState<{ image: string; page: Rec<PageData> } | null>(null);
   const [busy, setBusy] = useState("");
+  const [tint, setTint] = useState<string | null>(null);
+  const [change, setChange] = useState(false);
+  const { night } = useTools();
+  const drive = useDrive();
   const [params] = useSearchParams();
   const course = useRec<Course>(lib, book?.data.course ?? "");
   const title = book?.data.title ?? share?.title ?? "Notebook";
@@ -38,7 +45,11 @@ export default function NotebookScreen({ id }: { id: string }) {
   const wanted = params.get("page");
 
   useEffect(() => {
-    if (lib.get(id)) lib.patch(id, { opened: Date.now() });
+    if (!lib.get(id)) return;
+    lib.patch(id, { opened: Date.now() });
+    // Friends may have written here since the last copy. Nothing is sent if nothing changed.
+    queueDrive(id);
+    return () => queueDrive(id, 3000);
   }, [lib, id]);
   useEffect(() => {
     const i = wanted ? pages.findIndex((p) => p.id === wanted) : -1;
@@ -49,9 +60,12 @@ export default function NotebookScreen({ id }: { id: string }) {
     const a = pages[i]?.data.order ?? 0, b = pages[i + 1]?.data.order;
     return b === undefined ? a + 1 : (a + b) / 2;
   };
+  const paperTint = tint ?? pages[at]?.data.tint ?? TINTS[0];
   const addPage = (paper: Paper) => {
-    addPages(s, [newPage(orderAfter(at), paper)]);
+    const here = pages[at];
     setDialog(null);
+    if (change && here) return s.patch(here.id, { paper, tint: paperTint === TINTS[0] ? undefined : paperTint });
+    addPages(s, [newPage(orderAfter(at), paper, paperTint)]);
     setTimeout(() => ink.current?.goTo(at + 1), 60);
   };
   const addPdf = async (file: File) => {
@@ -96,17 +110,6 @@ export default function NotebookScreen({ id }: { id: string }) {
     addEventListener("paste", paste);
     return () => removeEventListener("paste", paste);
   });
-  const save = async () => {
-    try {
-      const all = pages.map((p) => ({ page: p.data, els: ordered(s.list<El>("el", p.id)) }));
-      const blob = await exportPdf(id, all, (n) => setBusy(`Page ${n} of ${pages.length}`));
-      download(blob, title + ".pdf");
-    } catch (e) {
-      complain(e);
-    }
-    setBusy("");
-  };
-
   if (!loaded) return null;
   const waiting = !pages.length && !mine;
   return (
@@ -118,15 +121,16 @@ export default function NotebookScreen({ id }: { id: string }) {
         <div className="people">
           {peers.map((p) => <span key={p.userId} title={p.name + " is here"} style={{ background: peerColor(p.userId) }}>{p.name.slice(0, 1).toUpperCase()}</span>)}
         </div>
-        {me && <span className="sync">{busy || (link === "on" ? (pending ? "Syncing" : "Synced") : link === "denied" ? "No longer shared" : "Offline")}</span>}
+        {me && <span className="sync">{busy || drive.busy || (link === "on" ? (pending ? "Syncing" : "Synced") : link === "denied" ? "No longer shared" : "Offline")}</span>}
         {!me && busy && <span className="sync">{busy}</span>}
         <button className="icon" aria-label="Undo" title="Undo" disabled={!can.undo} onClick={() => ink.current?.undo()}><Undo2 /></button>
         <button className="icon" aria-label="Redo" title="Redo" disabled={!can.redo} onClick={() => ink.current?.redo()}><Redo2 /></button>
-        {!readOnly && <button className="icon" aria-label="Add page" title="Add page" onClick={() => setDialog("page")}><FilePlus2 /></button>}
+        {!readOnly && <button className="icon" aria-label="Add page" title="Add page" onClick={() => { setChange(false); setTint(null); setDialog("page"); }}><FilePlus2 /></button>}
         {!readOnly && (
           <label className="icon" title="Add picture"><ImagePlus /><input type="file" accept="image/*" className="sr" aria-label="Add picture" onChange={(e) => { const f = e.target.files?.[0]; if (f) void addImage(f); e.target.value = ""; }} /></label>
         )}
-        <button className="icon" aria-label="Save as PDF" title="Save as PDF" disabled={!!busy || !pages.length} onClick={() => void save()}><Download /></button>
+        <button className="icon" aria-label="Make a PDF" title="Make a PDF" disabled={!pages.length} onClick={() => setDialog("pdf")}><FileDown /></button>
+        <button className="icon" aria-label={night ? "Light paper" : "Night mode"} title={night ? "Light paper" : "Night mode"} onClick={() => tools.set({ night: !night })}>{night ? <Sun /> : <Moon />}</button>
         {mine && <button className="icon" aria-label="Share" title="Share" onClick={() => setDialog("share")}><UserPlus /></button>}
         {mine && <button className="icon" aria-label="Details" title="Details" onClick={() => setDialog("settings")}><Settings2 /></button>}
       </header>
@@ -142,12 +146,19 @@ export default function NotebookScreen({ id }: { id: string }) {
         </div>
       </div>
       {dialog === "page" && (
-        <Dialog title="Add a page" onClose={() => setDialog(null)}>
-          <PaperPicker value={null} onChange={addPage} />
+        <Dialog wide title={change ? "Change this page's paper" : "Add a page"} onClose={() => setDialog(null)}>
+          {!!pages.length && !pages[at]?.data.file && (
+            <div className="segments" role="radiogroup" aria-label="What to do">
+              <button role="radio" aria-checked={!change} onClick={() => setChange(false)}>Add after page {at + 1}</button>
+              <button role="radio" aria-checked={change} onClick={() => setChange(true)}>Change page {at + 1}</button>
+            </div>
+          )}
+          <PaperPicker value={change ? pages[at]?.data.paper ?? null : null} onChange={addPage} tint={paperTint} onTint={setTint} />
           <label className="field"><span>Or add the pages of a PDF at the end</span><input type="file" accept="application/pdf" disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void addPdf(f); }} /></label>
         </Dialog>
       )}
       {dialog === "settings" && book && <NotebookSettings id={id} data={book.data} onClose={() => setDialog(null)} />}
+      {dialog === "pdf" && <PdfDialog s={s} title={title} book={book?.data} pages={pages} at={at} onClose={() => setDialog(null)} />}
       {dialog === "share" && <ShareDialog id={id} title={title} onClose={() => setDialog(null)} />}
       {cut && (
         <QuestionForm stay course={book?.data.course ?? ""} image={cut.image} onClose={() => setCut(null)}
@@ -170,6 +181,11 @@ function Strip({ s, pages, at, readOnly, go }: { s: Space; pages: Rec<PageData>[
     if (els.length && !confirm(`Delete page ${i + 1} and everything on it?`)) return;
     s.remove(p.id, ...els.map((e) => e.id));
   };
+  const copy = (i: number) => {
+    const p = pages[i], next = pages[i + 1]?.data.order ?? p.data.order + 2, to = newId();
+    s.put({ id: to, kind: "page", parent: "root", data: { ...p.data, order: (p.data.order + next) / 2 } },
+      ...s.list<El>("el", p.id).map((e) => ({ id: newId(), kind: "el", parent: to, data: e.data })));
+  };
   return (
     <aside className="strip" aria-label="Pages">
       {pages.map((p, i) => (
@@ -177,11 +193,12 @@ function Strip({ s, pages, at, readOnly, go }: { s: Space; pages: Rec<PageData>[
           <button onClick={() => go(i)} aria-label={`Go to page ${i + 1}`}><Thumb s={s} p={p} /></button>
           <figcaption>
             {i + 1}
-            {!readOnly && i === at && pages.length > 1 && (
+            {!readOnly && i === at && (
               <span>
                 <button className="icon" aria-label="Move page up" disabled={!i} onClick={() => move(i, -1)}><ArrowUp /></button>
                 <button className="icon" aria-label="Move page down" disabled={i === pages.length - 1} onClick={() => move(i, 1)}><ArrowDown /></button>
-                <button className="icon danger" aria-label="Delete page" onClick={() => remove(i)}><Trash2 /></button>
+                <button className="icon" aria-label="Duplicate page" onClick={() => copy(i)}><Copy /></button>
+                <button className="icon danger" aria-label="Delete page" disabled={pages.length < 2} onClick={() => remove(i)}><Trash2 /></button>
               </span>
             )}
           </figcaption>

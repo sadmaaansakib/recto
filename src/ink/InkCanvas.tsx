@@ -4,9 +4,10 @@ import type { Rec } from "../../shared/protocol.ts";
 import { newId, nextRev } from "../lib/ids.ts";
 import type { Draft, Space } from "../lib/space.ts";
 import { boxOf, contains, dragged, hits, lassoed, recognise, transform, union } from "./geometry.ts";
-import { drawEl, drawPage, FONT, LINE, pageToCanvas, strokePath, wrap } from "./render.ts";
+import { drawEl, drawPage, fillStroke, FONT, LINE, pageToCanvas, strokePath, wrap } from "./render.ts";
 import { soften } from "./pressure.ts";
-import { INKS, tools } from "./tools.ts";
+import { asStrokes, covered, isScribble, rubLine } from "./rub.ts";
+import { INKS, tools, useTools } from "./tools.ts";
 import type { Box, El, PageData, Shape, Stroke, Tape, Text } from "./types.ts";
 
 type Page = Rec<PageData>;
@@ -17,7 +18,7 @@ type Editing = { page: string; id?: string; x: number; y: number; w: number; siz
 type Action =
   | { t: "draw"; page: Page; stroke: Stroke; ahead: number[]; shape?: Shape }
   | { t: "shape"; page: Page; from: Pt; shape: Shape }
-  | { t: "erase"; page: Page; ids: Set<string>; at: Pt }
+  | { t: "erase"; page: Page; ids: Set<string>; at: Pt; left: Map<string, Stroke[]> }
   | { t: "lasso"; page: Page; pts: [number, number][] }
   | { t: "move"; from: Pt; dx: number; dy: number }
   | { t: "scale"; from: Pt; k: number }
@@ -63,6 +64,7 @@ export function InkCanvas(props: {
   const field = useRef<HTMLTextAreaElement>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const { night } = useTools();
   const latest = useRef(props);
   latest.current = props;
   const engine = useRef<ReturnType<typeof createEngine>>(null);
@@ -92,7 +94,7 @@ export function InkCanvas(props: {
   }), []);
 
   return (
-    <div className="ink" ref={host}>
+    <div className={night ? "ink night" : "ink"} ref={host}>
       <canvas ref={base} />
       <canvas ref={live} className="ink-live" aria-label="Writing surface" />
       {selection && (
@@ -231,15 +233,15 @@ function createEngine(o: {
         top.clip();
         if (action.shape) drawEl(top, action.shape, drawOpts);
         else {
-          top.fillStyle = action.stroke.c;
           if (action.stroke.tool === "marker") top.globalAlpha = 0.55;
-          top.fill(strokePath(action.ahead.length ? { ...action.stroke, p: [...action.stroke.p, ...action.ahead] } : action.stroke, false));
+          fillStroke(top, action.stroke, strokePath(action.ahead.length ? { ...action.stroke, p: [...action.stroke.p, ...action.ahead] } : action.stroke, false));
         }
         top.restore();
       } else if (action.t === "shape") drawEl(top, action.shape, drawOpts);
       else if (action.t === "erase") {
+        for (const left of action.left.values()) for (const e of left) drawEl(top, e, drawOpts);
         top.beginPath();
-        top.arc(action.at.x, action.at.y, 9 * px, 0, Math.PI * 2);
+        top.arc(action.at.x, action.at.y, tools.get().rubSize * px, 0, Math.PI * 2);
         top.fillStyle = "rgba(255,255,255,.7)";
         top.strokeStyle = "#16233f";
         top.lineWidth = px;
@@ -333,7 +335,7 @@ function createEngine(o: {
     const vw = size.w / view.scale, vh = size.h / view.scale, half = widest() / 2;
     const room = Math.max(0, half + 40 - vw / 2);
     view.x = Math.max(-room, Math.min(room, view.x + vw / 2)) - vw / 2;
-    const pad = 90 / view.scale;
+    const pad = 128 / view.scale;
     view.y = total + 2 * pad <= vh ? Math.max(-pad, Math.min(view.y, 0)) : Math.max(-pad, Math.min(total + pad - vh * 0.6, view.y));
     if (total + pad * 2 <= vh) view.y = -(vh - total) / 2;
     views.set(o.props().viewKey, { ...view });
@@ -341,7 +343,7 @@ function createEngine(o: {
   function fit() {
     const first = !view.scale;
     const k = Math.min((size.w - (size.w < 700 ? 16 : 72)) / widest(), 1.35);
-    const y = first ? -90 / k : view.y;
+    const y = first ? -128 / k : view.y;
     view = { scale: k, x: -size.w / k / 2, y };
     clampView();
     redraw();
@@ -496,7 +498,7 @@ function createEngine(o: {
       const t = tools.get();
       o.setEditing({
         page: at.page.id, x: Math.round(at.x), y: Math.round(at.y - t.textSize * 0.7),
-        w: Math.max(140, Math.min(420, at.page.data.w - at.x - 24)), size: t.textSize, c: t.pen.c, text: "",
+        w: Math.max(140, Math.min(420, at.page.data.w - at.x - 24)), size: t.textSize, c: tools.pen().c, text: "",
       });
     }
   }
@@ -527,17 +529,20 @@ function createEngine(o: {
     }
     if (!at) return startPan(s);
     if (tool === "pen" || tool === "marker") {
-      const { c, w } = t[tool];
-      action = { t: "draw", page: at.page, ahead: [], stroke: tool === "pen" && t.penKind !== "brush"
-        ? { t: "stroke", tool, nib: t.penKind, c, w, p: [], z: nextRev() }
+      const { c, w } = tool === "pen" ? tools.pen() : t.marker, kind = tools.pen().kind;
+      action = { t: "draw", page: at.page, ahead: [], stroke: tool === "pen" && kind !== "brush"
+        ? { t: "stroke", tool, nib: kind, c, w, p: [], z: nextRev() }
         : { t: "stroke", tool, c, w: tool === "pen" ? w * BRUSH : w, p: [], z: nextRev() } };
       addPoint(e, s);
     } else if (tool === "shape") {
-      const { c, w } = t.pen;
+      const { c, w } = tools.pen();
       action = { t: "shape", page: at.page, from: at, shape: { t: "shape", s: t.shape, c, w: w * SHAPE, p: [at.x, at.y, at.x, at.y], z: nextRev() } };
     } else if (tool === "eraser") {
-      action = { t: "erase", page: at.page, ids: new Set(), at };
+      action = { t: "erase", page: at.page, ids: new Set(), at, left: new Map() };
       eraseAt(s);
+    } else if (tool === "sticker") {
+      const size = 44;
+      commit([el(at.page.id, { t: "text", x: at.x - size * 0.68, y: at.y - size * 0.7, w: size * 1.5, h: size * LINE, size, c: INKS[0], text: t.sticker, z: nextRev() })]);
     } else if (tool === "lasso") action = { t: "lasso", page: at.page, pts: [[at.x, at.y]] };
     else if (tool === "tape" || tool === "cut") action = { t: "box", page: at.page, from: at, to: at, tool };
     redrawLive();
@@ -575,7 +580,7 @@ function createEngine(o: {
       if (action?.t !== "draw") return;
       const found = recognise(action.stroke.p);
       if (!found) return;
-      const { c, w, z } = { ...action.stroke, w: tools.get().pen.w * SHAPE };
+      const { c, w, z } = { ...action.stroke, w: tools.pen().w * SHAPE };
       action.shape = { t: "shape", ...found, c, w, z };
       navigator.vibrate?.(8);
       redrawLive();
@@ -583,15 +588,29 @@ function createEngine(o: {
   }
   function eraseAt(s: Pt) {
     if (action?.t !== "erase") return;
-    action.at = on(action.page, s);
-    const r = 9 / view.scale;
+    const t = tools.get(), r = t.rubSize / view.scale;
+    const from = action.at, to = on(action.page, s);
+    action.at = to;
+    // A quick flick skips ahead between samples; rub along the whole way.
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / r));
     let changed = false;
-    for (const e of els(action.page.id)) {
-      // Pictures and tape need the lasso, so a slip does not remove them.
-      if (e.data.t === "image" || e.data.t === "tape" || action.ids.has(e.id)) continue;
-      if (hits(e.data, action.at.x, action.at.y, r)) {
-        action.ids.add(e.id);
-        changed = true;
+    for (let i = 1; i <= steps; i++) {
+      const x = from.x + ((to.x - from.x) * i) / steps, y = from.y + ((to.y - from.y) * i) / steps;
+      for (const { id, data: d } of els(action.page.id)) {
+        // Pictures and tape need the lasso, so a slip does not remove them.
+        if (d.t === "image" || d.t === "tape" || (t.rubMarkerOnly && !(d.t === "stroke" && d.tool === "marker"))) continue;
+        const left = action.left.get(id);
+        if (action.ids.has(id) && !left) continue;
+        if (!left && !hits(d, x, y, r)) continue;
+        if (t.rubPart) {
+          if (d.t === "text") continue;
+          const now = (left ?? asStrokes(d)).flatMap((e) => {
+            const parts = rubLine(e.p, e.w, x, y, r);
+            return parts[0] === e.p ? [e] : parts.map((p) => ({ ...e, p }));
+          });
+          action.left.set(id, now);
+        }
+        if (!action.ids.has(id)) { action.ids.add(id); changed = true; }
       }
     }
     if (changed) redraw();
@@ -652,17 +671,22 @@ function createEngine(o: {
     if (!a) return;
     const s = local(e);
     if (a.t === "draw") {
-      if (a.shape) commit([el(a.page.id, a.shape)]);
+      const rubbed = !a.shape && a.stroke.tool === "pen" && tools.get().scribble && isScribble(a.stroke.p)
+        ? els(a.page.id).filter((r) => covered(r.data, a.stroke.p)) : [];
+      if (rubbed.length) commit(rubbed.map(dropped));
+      else if (a.shape) commit([el(a.page.id, a.shape)]);
       else if (a.stroke.p.length) commit([el(a.page.id, a.stroke)]);
     } else if (a.t === "shape") {
       const [x1, y1, x2, y2] = a.shape.p;
       if (Math.hypot(x2 - x1, y2 - y1) * view.scale > 8) commit([el(a.page.id, a.shape)]);
     } else if (a.t === "erase") {
-      commit(els(a.page.id).filter((r) => a.ids.has(r.id)).map(dropped));
+      const gone = els(a.page.id).filter((r) => a.ids.has(r.id)).map(dropped);
+      commit([...gone, ...[...a.left.values()].flat().map((e) => el(a.page.id, e))]);
     } else if (a.t === "lasso") {
       const small = a.pts.length < 6 || boundsOf(a.pts) * view.scale < 12;
       const [x, y] = a.pts[0];
-      const list = els(a.page.id);
+      const { pick } = tools.get();
+      const list = els(a.page.id).filter(({ data: d }) => pick[d.t === "stroke" ? d.tool : "rest"]);
       const ids = small
         ? list.filter((r) => hits(r.data, x, y, 6 / view.scale)).slice(-1).map((r) => r.id)
         : list.filter((r) => lassoed(r.data, a.pts)).map((r) => r.id);
@@ -811,7 +835,7 @@ function createEngine(o: {
     else if ((k === "delete" || k === "backspace") && selection) removeSelection();
     else if (k === "escape") o.setSelection(null);
     else {
-      const t = ({ p: "pen", h: "marker", e: "eraser", l: "lasso", s: "shape", t: "text", c: "tape", q: "cut", v: "hand" } as const)[k as "p"];
+      const t = ({ p: "pen", h: "marker", e: "eraser", l: "lasso", s: "shape", k: "sticker", t: "text", c: "tape", q: "cut", v: "hand" } as const)[k as "p"];
       if (t && !e.repeat && (t as string !== "cut" || o.props().onCut)) tools.set({ tool: t });
     }
   }
@@ -824,7 +848,7 @@ function createEngine(o: {
     zoom: (k: number) => zoomAt(k, { x: size.w / 2, y: size.h / 2 }),
     goTo(i: number) {
       if (tops[i] === undefined) return;
-      view.y = tops[i] - 84 / view.scale;
+      view.y = tops[i] - 128 / view.scale;
       clampView();
       redraw();
     },

@@ -115,6 +115,8 @@ export async function unsynced() {
 }
 export async function signOut() {
   await api("/signout", {}).catch(() => {});
+  localStorage.removeItem("recto-drive-queue");
+  localStorage.removeItem("recto-drive-last");
   await wipe();
   location.assign("/");
 }

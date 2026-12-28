@@ -33,7 +33,7 @@ export function boxOf(e: El): Box {
   return b;
 }
 
-const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
+export const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
   const dx = bx - ax, dy = by - ay;
   const len = dx * dx + dy * dy;
   const t = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;

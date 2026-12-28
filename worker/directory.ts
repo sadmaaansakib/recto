@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Circle, Me, Role, Share } from "../shared/protocol.ts";
 import type { Env } from "./env.ts";
+import { freshToken, revoke, type GoogleApp } from "./google.ts";
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -37,6 +38,8 @@ export class Directory extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS notebooks (id TEXT PRIMARY KEY, owner_id TEXT);
       CREATE TABLE IF NOT EXISTS shares (notebook_id TEXT, circle_id TEXT, title TEXT, role TEXT,
         PRIMARY KEY (notebook_id, circle_id));
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS drive (user_id TEXT PRIMARY KEY, refresh TEXT, token TEXT, expires INTEGER);
     `);
   }
 
@@ -107,7 +110,51 @@ export class Directory extends DurableObject<Env> {
        FROM shares s JOIN members m ON m.circle_id = s.circle_id AND m.user_id = ?
        JOIN notebooks n ON n.id = s.notebook_id JOIN users u ON u.id = n.owner_id`, userId)
       .toArray() as unknown as Share[];
-    return { user, circles, shares };
+    const drive = {
+      ready: !!this.google(), admin: this.isAdmin(userId),
+      on: !!this.row("SELECT 1 AS x FROM drive WHERE user_id = ?", userId),
+    };
+    return { user, circles, shares, drive };
+  }
+
+  // Google Drive
+
+  /** Whoever made the first account runs this copy of Recto. */
+  private isAdmin(userId: string) {
+    return this.row<{ id: string }>("SELECT id FROM users ORDER BY rowid LIMIT 1")?.id === userId;
+  }
+  private google(): GoogleApp | null {
+    const r = this.row<{ value: string }>("SELECT value FROM settings WHERE key = 'google'");
+    return r ? JSON.parse(r.value) : null;
+  }
+  async setUpGoogle(userId: string, app: GoogleApp): Promise<boolean> {
+    if (!this.isAdmin(userId)) return false;
+    // Connections made through another Google project stop working, so start afresh.
+    if (this.google()?.id !== app.id) this.sql.exec("DELETE FROM drive");
+    this.sql.exec("INSERT OR REPLACE INTO settings VALUES ('google', ?)", JSON.stringify(app));
+    return true;
+  }
+  /** For the server's own use when connecting. The secret is never sent to a browser. */
+  async googleApp(): Promise<GoogleApp | null> {
+    return this.google();
+  }
+  async connectDrive(userId: string, refresh: string) {
+    this.sql.exec("INSERT OR REPLACE INTO drive VALUES (?, ?, NULL, 0)", userId, refresh);
+  }
+  async disconnectDrive(userId: string) {
+    const d = this.row<{ refresh: string }>("SELECT refresh FROM drive WHERE user_id = ?", userId);
+    this.sql.exec("DELETE FROM drive WHERE user_id = ?", userId);
+    if (d) await revoke(d.refresh);
+  }
+  async driveToken(userId: string): Promise<{ token: string; expires: number } | "gone" | "later"> {
+    const app = this.google();
+    const d = this.row<{ refresh: string; token: string | null; expires: number }>("SELECT * FROM drive WHERE user_id = ?", userId);
+    if (!app || !d) return "gone";
+    if (d.token && d.expires - Date.now() > 300_000) return { token: d.token, expires: d.expires };
+    const t = await freshToken(app, d.refresh);
+    if (t === "gone") this.sql.exec("DELETE FROM drive WHERE user_id = ? AND refresh = ?", userId, d.refresh);
+    else if (t !== "later") this.sql.exec("UPDATE drive SET token = ?, expires = ? WHERE user_id = ? AND refresh = ?", t.token, t.expires, userId, d.refresh);
+    return t;
   }
 
   /** Returns the caller's role in a space, or null. The first person to open a new notebook owns it. */

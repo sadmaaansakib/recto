@@ -10,6 +10,9 @@ type Link = "off" | "connecting" | "on" | "denied";
 
 const tabs = new BroadcastChannel("recto");
 const PUSH_BYTES = 800_000;
+let wrote: (space: string) => void = () => {};
+/** Called with the space whenever something is written on this device. */
+export const onWrite = (fn: (space: string) => void) => { wrote = fn; };
 
 /**
  * A space held in memory, saved to IndexedDB on every change and synced over a
@@ -29,6 +32,7 @@ export class Space {
   private retry = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private seq = 0;
+  private heard = 0;
   link: Link = "off";
   role: Role = "owner";
   peers: Peer[] = [];
@@ -116,6 +120,7 @@ export class Space {
     void this.save(recs, true);
     tabs.postMessage({ space: this.id, recs });
     this.flush();
+    wrote(this.id);
     return recs;
   }
   patch(id: string, data: Record<string, unknown>) {
@@ -178,6 +183,7 @@ export class Space {
     if (link === this.link) return;
     this.link = link;
     if (link !== "on") {
+      this.heard = 0;
       this.peers = [];
       this.cursors.clear();
       this.inFlight = false;
@@ -232,6 +238,7 @@ export class Space {
       void import("./files.ts").then((f) => f.uploadPending(this.id));
       this.flush();
     } else if (m.t === "delta") {
+      this.heard = Date.now();
       this.apply(m.recs, m.seq);
     } else if (m.t === "ack") {
       this.inFlight = false;
@@ -280,6 +287,13 @@ export class Space {
     if (!recs.length) return;
     this.inFlight = true;
     this.send({ t: "push", recs });
+  }
+
+  /** Waits until this device has everything the server has. The reply to "hello" always comes, even when empty. */
+  async upToDate(ms = 15_000) {
+    for (const end = Date.now() + ms; Date.now() < end; await new Promise((ok) => setTimeout(ok, 150)))
+      if (this.link === "on" && this.heard && Date.now() - this.heard > 600) return true;
+    return false;
   }
 
   get pending() {

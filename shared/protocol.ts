@@ -50,6 +50,8 @@ export type Me = {
   user: { id: string; name: string };
   circles: Circle[];
   shares: Share[];
+  /** `ready` once someone has set Google up for this copy of Recto; `admin` may do that. */
+  drive?: { ready: boolean; on: boolean; admin: boolean };
 };
 
 export const MAX_RECORD_BYTES = 4_000_000;

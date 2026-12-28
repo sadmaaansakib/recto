@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { signIn, signOut, unsynced, useExpired, useMe } from "../lib/session.ts";
+import { DriveCard } from "../ui/drive-card.tsx";
 import { complain, Dialog, Field, plural } from "../ui/ui.tsx";
 
 export function Account() {
@@ -18,6 +19,7 @@ export function Account() {
     <section className="screen narrow">
       <h1>{me.user.name}</h1>
       <p>Notes sync to every device where you sign in.</p>
+      <DriveCard />
       <button onClick={async () => { const n = await unsynced(); n ? setLeaving(n) : void signOut(); }}>Sign out</button>
       <p className="hint">Signing out removes your notes from this device. They stay in your account.</p>
       {leaving !== null && (

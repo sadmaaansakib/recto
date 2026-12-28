@@ -1,11 +1,11 @@
-import { Eraser, EyeOff, Hand, Highlighter, Lasso, PenLine, Scissors, Shapes, SlidersHorizontal, Type } from "lucide-react";
+import { Eraser, EyeOff, Hand, Highlighter, Lasso, PenLine, Pipette, Plus, Scissors, Shapes, SlidersHorizontal, Sticker, Type } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "../ui/ui.tsx";
 import { outline } from "./geometry.ts";
 import { soften, type Pressure } from "./pressure.ts";
-import { strokePath } from "./render.ts";
+import { fillStroke, strokePath } from "./render.ts";
 import type { ShapeKind } from "./types.ts";
-import { INKS, MARKER_WIDTHS, MARKERS, PEN_WIDTHS, tools, useTools, type PenKind, type Tool } from "./tools.ts";
+import { INKS, MARKER_WIDTHS, MARKERS, PEN_WIDTHS, RUB_SIZES, tools, useTools, type Pen, type PenKind, type Tool } from "./tools.ts";
 
 const TOOLS: { id: Tool; name: string; key: string; icon: ReactNode }[] = [
   { id: "pen", name: "Pen", key: "P", icon: <PenLine /> },
@@ -14,6 +14,7 @@ const TOOLS: { id: Tool; name: string; key: string; icon: ReactNode }[] = [
   { id: "lasso", name: "Lasso", key: "L", icon: <Lasso /> },
   { id: "shape", name: "Shapes", key: "S", icon: <Shapes /> },
   { id: "text", name: "Text", key: "T", icon: <Type /> },
+  { id: "sticker", name: "Stickers", key: "K", icon: <Sticker /> },
   { id: "tape", name: "Tape: cover something, tap to reveal", key: "C", icon: <EyeOff /> },
   { id: "cut", name: "Cut out a problem", key: "Q", icon: <Scissors /> },
   { id: "hand", name: "Move and read", key: "V", icon: <Hand /> },
@@ -21,41 +22,89 @@ const TOOLS: { id: Tool; name: string; key: string; icon: ReactNode }[] = [
 
 export function Toolbar({ cut, extra }: { cut?: boolean; extra?: ReactNode }) {
   const t = useTools();
-  const [settings, setSettings] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const inking = t.tool === "pen" || t.tool === "marker" || t.tool === "shape";
-  const colors = t.tool === "marker" ? MARKERS : INKS;
-  const widths = t.tool === "marker" ? MARKER_WIDTHS : PEN_WIDTHS;
+  const [open, setOpen] = useState<"settings" | "shapes" | "stickers" | null>(null);
+  const pick = (id: Tool) => {
+    tools.set({ tool: id });
+    if (id === "shape") setOpen("shapes");
+    if (id === "sticker") setOpen("stickers");
+  };
   return (
-    <div className="toolbar" role="toolbar" aria-label="Writing tools">
-      <div className="tools">
-        {TOOLS.filter((x) => cut || x.id !== "cut").map((x) => (
-          <button key={x.id} className="icon" aria-pressed={t.tool === x.id} aria-label={x.name} title={`${x.name} (${x.key})`} onClick={() => { tools.set({ tool: x.id }); if (x.id === "shape") setPicking(true); }}>
-            {x.icon}
-          </button>
-        ))}
+    <div className="toolbars">
+      <div className="toolbar" role="toolbar" aria-label="Writing tools">
+        <div className="tools">
+          {TOOLS.filter((x) => cut || x.id !== "cut").map((x) => (
+            <button key={x.id} className="icon" aria-pressed={t.tool === x.id} aria-label={x.name} title={`${x.name} (${x.key})`} onClick={() => pick(x.id)}>
+              {x.icon}
+            </button>
+          ))}
+        </div>
+        <div className="tools">
+          <button className="icon" aria-label="Pen settings" title="Pen settings" onClick={() => setOpen("settings")}><SlidersHorizontal /></button>
+        </div>
+        {extra}
       </div>
-      {(inking || t.tool === "text") && (
+      <Options />
+      {open === "shapes" && <ShapePicker onClose={() => setOpen(null)} />}
+      {open === "stickers" && <StickerPicker onClose={() => setOpen(null)} />}
+      {open === "settings" && <PenSettings onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/** The second row: whatever the tool in hand can change. */
+function Options() {
+  const t = useTools(), pen = tools.pen();
+  if (t.tool === "eraser")
+    return (
+      <div className="toolbar" role="toolbar" aria-label="Eraser options">
         <div className="tools">
-          {colors.map((c) => {
-            const kind = t.tool === "marker" ? "marker" : "pen";
-            return <button key={c} className="swatch" aria-pressed={t[kind].c === c} aria-label={"Colour " + c} style={{ background: c }} onClick={() => tools.set({ [kind]: { ...t[kind], c } })} />;
-          })}
+          <Choice on={!t.rubPart} pick={() => tools.set({ rubPart: false })}>Whole line</Choice>
+          <Choice on={t.rubPart} pick={() => tools.set({ rubPart: true })}>Only what I touch</Choice>
+        </div>
+        <div className="tools">
+          {RUB_SIZES.map((r, i) => (
+            <button key={r} className="icon width" aria-pressed={t.rubSize === r} aria-label={["Small", "Medium", "Large"][i] + " eraser"} onClick={() => tools.set({ rubSize: r })}>
+              <i className="dot" style={{ width: 8 + i * 6, height: 8 + i * 6 }} />
+            </button>
+          ))}
+        </div>
+        <div className="tools"><Choice on={t.rubMarkerOnly} pick={() => tools.set({ rubMarkerOnly: !t.rubMarkerOnly })}>Highlighter only</Choice></div>
+      </div>
+    );
+  if (t.tool === "lasso") {
+    const flip = (k: keyof typeof t.pick) => tools.set({ pick: { ...t.pick, [k]: !t.pick[k] } });
+    return (
+      <div className="toolbar" role="toolbar" aria-label="Lasso options">
+        <div className="tools">
+          <Choice on={t.pick.pen} pick={() => flip("pen")}>Writing</Choice>
+          <Choice on={t.pick.marker} pick={() => flip("marker")}>Highlighter</Choice>
+          <Choice on={t.pick.rest} pick={() => flip("rest")}>Everything else</Choice>
+        </div>
+      </div>
+    );
+  }
+  if (!["pen", "marker", "shape", "text"].includes(t.tool)) return null;
+  const marker = t.tool === "marker";
+  const now = marker ? t.marker : pen;
+  const set = (p: { c?: string; w?: number }) => (marker ? tools.set({ marker: { ...t.marker, ...p } }) : tools.setPen(p));
+  const colors = marker ? MARKERS : INKS, widths = marker ? MARKER_WIDTHS : PEN_WIDTHS;
+  return (
+    <div className="toolbar" role="toolbar" aria-label="Colour and thickness">
+      {t.tool === "pen" && (
+        <div className="tools" role="radiogroup" aria-label="My pens">
+          {t.pens.map((p, i) => (
+            <button key={i} className="pen" role="radio" aria-checked={i === t.at} aria-label={`Pen ${i + 1}, ${KINDS.find((k) => k.id === p.kind)!.name}`} title={KINDS.find((k) => k.id === p.kind)!.name} onClick={() => tools.set({ at: i })}><PenArt pen={p} /></button>
+          ))}
+          {t.pens.length < 8 && <button className="icon" aria-label="New pen" title="New pen, copied from this one" onClick={() => tools.set({ pens: [...t.pens, { ...pen }], at: t.pens.length })}><Plus /></button>}
         </div>
       )}
-      {inking && (
-        <div className="tools">
-          {widths.map((w, i) => {
-            const kind = t.tool === "marker" ? "marker" : "pen";
-            return (
-              <button key={w} className="icon width" aria-pressed={t[kind].w === w} aria-label={["Fine", "Medium", "Broad"][i]} onClick={() => tools.set({ [kind]: { ...t[kind], w } })}>
-                <i style={{ height: [2, 4, 8][i] }} />
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {t.tool === "text" && (
+      <div className="tools">
+        {colors.map((c) => <button key={c} className="swatch" aria-pressed={now.c === c} aria-label={"Colour " + c} style={{ background: c }} onClick={() => set({ c })} />)}
+        <label className={colors.includes(now.c) ? "swatch any" : "swatch any on"} style={colors.includes(now.c) ? undefined : { background: now.c }} title="Any colour">
+          <Pipette /><input type="color" className="sr" aria-label="Any colour" value={now.c} onChange={(e) => set({ c: e.target.value })} />
+        </label>
+      </div>
+      {t.tool === "text" ? (
         <div className="tools">
           {[16, 20, 30].map((s) => (
             <button key={s} className="icon" aria-pressed={t.textSize === s} aria-label={`Text size ${s}`} onClick={() => tools.set({ textSize: s })}>
@@ -63,67 +112,80 @@ export function Toolbar({ cut, extra }: { cut?: boolean; extra?: ReactNode }) {
             </button>
           ))}
         </div>
+      ) : (
+        <div className="tools">
+          {widths.map((w, i) => (
+            <button key={w} className="icon width" aria-pressed={now.w === w} aria-label={["Fine", "Medium", "Broad"][i]} onClick={() => set({ w })}><i style={{ height: [2, 4, 8][i] }} /></button>
+          ))}
+        </div>
       )}
-      <div className="tools">
-        <button className="icon" aria-label="Pen settings" title="Pen settings" onClick={() => setSettings(true)}><SlidersHorizontal /></button>
-      </div>
-      {extra}
-      {picking && <ShapePicker onClose={() => setPicking(false)} />}
-      {settings && <PenSettings onClose={() => setSettings(false)} />}
     </div>
   );
 }
+const Choice = ({ on, pick, children }: { on: boolean; pick: () => void; children: ReactNode }) =>
+  <button className="choice" aria-pressed={on} onClick={pick}>{children}</button>;
 
-const LEVELS: { id: Pressure; name: string; note: string }[] = [
-  { id: "off", name: "Off", note: "Every line the same width" },
-  { id: "low", name: "Low", note: "A slight change" },
-  { id: "medium", name: "Medium", note: "Press harder for thicker" },
-  { id: "high", name: "High", note: "The most change" },
+/** A pen standing tip-up in its case: the tip shows the type, the band shows the colour. */
+function PenArt({ pen }: { pen: Pen }) {
+  const tip = { ball: "M9 14 L11.4 4 h1.2 L15 14 Z", fountain: "M8 14 L12 2 L16 14 Z", pencil: "M7 14 L12 3 L17 14 Z", brush: "M8 14 C6.5 8 11 7 12 1 C13 7 17.5 8 16 14 Z" }[pen.kind];
+  return (
+    <svg viewBox="0 0 24 40" aria-hidden="true">
+      <path d={tip} fill={pen.kind === "pencil" ? "#e8cfa6" : pen.c} />
+      {pen.kind === "pencil" && <path d="M10.2 7 L12 3 L13.8 7 Z" fill={pen.c} />}
+      {pen.kind === "fountain" && <path d="M12 5 V11" stroke="#fff" strokeWidth="1" />}
+      <rect x="7" y="14" width="10" height="26" fill={pen.kind === "pencil" ? pen.c : "#dfe5e3"} />
+      <rect x="7" y="18" width="10" height="5" fill={pen.c} />
+    </svg>
+  );
+}
+
+const LEVELS: { id: Pressure; name: string }[] = [
+  { id: "off", name: "Off" }, { id: "low", name: "Low" }, { id: "medium", name: "Medium" }, { id: "high", name: "High" },
 ];
-
 const KINDS: { id: PenKind; name: string; note: string }[] = [
   { id: "ball", name: "Ballpoint", note: "Crisp and even, for everyday writing" },
   { id: "fountain", name: "Fountain pen", note: "Broad one way, fine the other" },
+  { id: "pencil", name: "Pencil", note: "Grainy, darker when you press" },
   { id: "brush", name: "Brush pen", note: "Soft and rounded" },
 ];
 
 function PenSettings({ onClose }: { onClose: () => void }) {
-  const t = useTools();
+  const t = useTools(), pen = tools.pen();
+  const flag = (key: "finger" | "tidy" | "scribble", name: string, note: string) => (
+    <label className="check-row">
+      <input type="checkbox" checked={t[key]} onChange={(e) => tools.set({ [key]: e.target.checked })} />
+      <span>{name}<small>{note}</small></span>
+    </label>
+  );
   return (
     <Dialog title="Pen settings" onClose={onClose}>
       <div className="levels" role="radiogroup" aria-label="Pen type">
-        <h3>Pen type</h3>
+        <h3>{`Pen ${t.at + 1}`}</h3>
         {KINDS.map((k) => (
-          <button key={k.id} type="button" role="radio" aria-checked={t.penKind === k.id} aria-label={k.name} onClick={() => tools.set({ penKind: k.id })}>
+          <button key={k.id} type="button" role="radio" aria-checked={pen.kind === k.id} aria-label={k.name} onClick={() => tools.setPen({ kind: k.id })}>
             <span>{k.name}<small>{k.note}</small></span>
-            <Sample kind={k.id} level={t.pressure} />
+            <Sample pen={{ ...pen, kind: k.id }} level={t.pressure} />
           </button>
         ))}
       </div>
-      <div className="levels" role="radiogroup" aria-label="Pressure sensitivity">
-        <h3>Pressure sensitivity</h3>
-        {LEVELS.map((l) => (
-          <button key={l.id} type="button" role="radio" aria-checked={t.pressure === l.id} aria-label={l.name} onClick={() => tools.set({ pressure: l.id })}>
-            <span>{l.name}<small>{l.note}</small></span>
-            <Sample kind={t.penKind} level={l.id} />
-          </button>
-        ))}
+      <label className="field"><span>Thickness</span><input type="range" min="0.8" max="8" step="0.2" value={pen.w} onChange={(e) => tools.setPen({ w: Number(e.target.value) })} /></label>
+      <div className="field">
+        <span id="pressure">Pressure sensitivity</span>
+        <div className="segments" role="radiogroup" aria-labelledby="pressure">
+          {LEVELS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={t.pressure === l.id} onClick={() => tools.set({ pressure: l.id })}>{l.name}</button>)}
+        </div>
+        <small>These change new writing on this device. Ink already on the page stays as it is.</small>
       </div>
-      <p className="hint">Changes new writing on this device. Ink already on the page stays as it is.</p>
-      <label className="check-row">
-        <input type="checkbox" checked={t.finger} onChange={(e) => tools.set({ finger: e.target.checked })} />
-        <span>Draw with finger<small>When off, fingers only move the page.</small></span>
-      </label>
-      <label className="check-row">
-        <input type="checkbox" checked={t.tidy} onChange={(e) => tools.set({ tidy: e.target.checked })} />
-        <span>Hold to tidy shapes<small>Pause at the end of a line or circle to straighten it.</small></span>
-      </label>
+      {flag("scribble", "Scribble to erase", "Scribble back and forth over something to rub it out.")}
+      {flag("tidy", "Hold to tidy shapes", "Pause at the end of a line or circle to straighten it.")}
+      {flag("finger", "Draw with finger", "When off, fingers only move the page.")}
+      {t.pens.length > 1 && <footer><button type="button" className="danger" onClick={() => { tools.set({ pens: t.pens.filter((_, i) => i !== t.at), at: Math.max(0, t.at - 1) }); onClose(); }}>Remove this pen</button></footer>}
     </Dialog>
   );
 }
 
 /** The same light-to-heavy loops each time, drawn by the real pen. */
-function Sample({ kind, level }: { kind: PenKind; level: Pressure }) {
+function Sample({ pen, level }: { pen: Pen; level: Pressure }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!, x = c.getContext("2d")!;
@@ -133,10 +195,32 @@ function Sample({ kind, level }: { kind: PenKind; level: Pressure }) {
     }).flat();
     x.setTransform(2, 0, 0, 2, 0, 0);
     x.clearRect(0, 0, 146, 44);
-    x.fillStyle = INKS[0];
-    x.fill(strokePath(kind === "brush" ? { tool: "pen", w: 4.6, p } : { tool: "pen", nib: kind, w: 2.8, p }));
-  }, [kind, level]);
+    const e = { tool: "pen" as const, nib: pen.kind === "brush" ? undefined : pen.kind, c: pen.c, w: pen.kind === "brush" ? pen.w * 1.75 : pen.w, p };
+    fillStroke(x, e, strokePath(e));
+  }, [pen.kind, pen.c, pen.w, level]);
   return <canvas ref={ref} width={292} height={88} aria-hidden="true" />;
+}
+
+const STICKERS: { title: string; items: string[] }[] = [
+  { title: "Mark it", items: ["⭐", "❗", "❓", "✅", "❌", "📌", "🔑", "💡", "⚠️", "🔥", "🎯", "🏁"] },
+  { title: "Study", items: ["📖", "📝", "🧪", "🧮", "📐", "💻", "🧠", "⏰", "📅", "🎓", "🔬", "🌍"] },
+  { title: "Mood", items: ["😀", "🤔", "😴", "😭", "🎉", "👏", "💪", "☕", "🍕", "🌱", "🌙", "❤️"] },
+];
+function StickerPicker({ onClose }: { onClose: () => void }) {
+  const t = useTools();
+  return (
+    <Dialog title="Stickers" onClose={onClose}>
+      {STICKERS.map((g) => (
+        <section key={g.title}>
+          <h3>{g.title}</h3>
+          <div className="stickers" role="radiogroup" aria-label={g.title}>
+            {g.items.map((s) => <button key={s} type="button" role="radio" aria-checked={t.sticker === s} onClick={() => { tools.set({ tool: "sticker", sticker: s }); onClose(); }}>{s}</button>)}
+          </div>
+        </section>
+      ))}
+      <p className="hint">Tap the page to place it. Use the lasso to move or resize it.</p>
+    </Dialog>
+  );
 }
 
 const SHAPES: { title: string; items: [ShapeKind, string][] }[] = [

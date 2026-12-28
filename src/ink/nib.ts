@@ -2,7 +2,7 @@
  * Pens that behave like pens. The line goes through where the tip went: no lag,
  * no rounded-off corners, only the sensor's jitter taken out. Pure maths, no canvas.
  */
-export type Nib = "ball" | "fountain";
+export type Nib = "ball" | "fountain" | "pencil";
 /** x, y and half the line's width. */
 export type Dot = [number, number, number];
 
@@ -72,7 +72,7 @@ export function trace(p: number[], w: number, nib: Nib): Dot[][] {
 
   const dir = X.map((_, i) => { const a = Math.min(i, X.length - 2); return Math.atan2(Y[a + 1] - Y[a], X[a + 1] - X[a]); });
   // A ballpoint hardly changes. A fountain pen's flat tip is broad one way and fine the other.
-  const R = blur(P.map((q, i) => (w / 2) * (nib === "ball" ? 0.82 + 0.36 * q : (0.55 + 0.6 * Math.abs(Math.sin(dir[i] + 0.7))) * (0.6 + 0.8 * q))), nib === "ball" ? 0 : 4);
+  const R = blur(P.map((q, i) => (w / 2) * (nib === "ball" ? 0.82 + 0.36 * q : nib === "pencil" ? 0.65 + 0.7 * q : (0.55 + 0.6 * Math.abs(Math.sin(dir[i] + 0.7))) * (0.6 + 0.8 * q))), nib === "fountain" ? 4 : 0);
 
   const out: Dot[][] = [[[X[0], Y[0], R[0]]]];
   for (let i = 1; i < X.length; i++) {

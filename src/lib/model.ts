@@ -5,8 +5,11 @@ import { newId, nextRev } from "./ids.ts";
 import { openSpace, type Space } from "./space.ts";
 import { day, review, type Grade, type Schedule } from "./srs.ts";
 
-export type Course = { name: string; code: string; color: string; exam?: string };
-export type Notebook = { title: string; course: string; paper: Paper; opened: number; pages?: number };
+export type Course = { name: string; code: string; color: string; exam?: string; driveFolder?: string };
+export type Notebook = { title: string; course: string; paper: Paper; opened: number; pages?: number;
+  /** The copy of this notebook in Google Drive, and the newest change it includes. */
+  drive?: { file: string; folder: string; name: string; rev: number };
+};
 export type Question = {
   title: string;
   course: string;
@@ -35,7 +38,8 @@ export type Comment = { author: string; name: string; at: number; text?: string;
 export const COLORS = ["#2456c4", "#c4352b", "#1f7a4d", "#8a3ea8", "#c26a00", "#0f7f8c", "#b0286e", "#4a5568"];
 export const A4 = { w: 794, h: 1123 };
 
-export const newPage = (order: number, paper: Paper): PageData => ({ order, ...A4, paper });
+export const newPage = (order: number, paper: Paper, tint?: string): PageData =>
+  ({ order, ...A4, paper, ...(tint && tint !== "#ffffff" ? { tint } : {}) });
 const pageDraft = (data: PageData) => ({ id: newId(), kind: "page", parent: "root", data });
 
 export const sortPages = (pages: Rec<PageData>[]) =>
@@ -101,7 +105,7 @@ export function dueQuestions(lib: Space): Rec<Question>[] {
 export function packAttempt(q: Question, attempt: string): Submission["sheets"] {
   const s = openSpace(q.space);
   return sortPages(s.list<PageData>("page", attempt)).map((p) => ({
-    page: { order: p.data.order, w: p.data.w, h: p.data.h, paper: p.data.paper },
+    page: { order: p.data.order, w: p.data.w, h: p.data.h, paper: p.data.paper, tint: p.data.tint },
     els: s.list<El>("el", p.id).map((e) => e.data).sort((a, b) => a.z - b.z),
   }));
 }
