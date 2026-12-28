@@ -5,6 +5,7 @@ import { newId, nextRev } from "../lib/ids.ts";
 import type { Draft, Space } from "../lib/space.ts";
 import { boxOf, contains, hits, lassoed, recognise, transform, union } from "./geometry.ts";
 import { drawEl, drawPage, FONT, LINE, pageToCanvas, strokePath, wrap } from "./render.ts";
+import { soften } from "./pressure.ts";
 import { INKS, tools } from "./tools.ts";
 import type { Box, El, PageData, Shape, Stroke, Tape, Text } from "./types.ts";
 
@@ -539,7 +540,7 @@ function createEngine(o: {
   function addPoint(e: PointerEvent, s: Pt) {
     if (action?.t !== "draw") return;
     const p = on(action.page, s);
-    const pressure = e.pointerType === "pen" && e.pressure ? e.pressure : 0.5;
+    const pressure = e.pointerType === "pen" && e.pressure ? soften(e.pressure, tools.get().pressure) : 0.5;
     const arr = action.stroke.p;
     const n = arr.length;
     const far = n < 3 || Math.hypot(p.x - arr[n - 3], p.y - arr[n - 2]) * view.scale > 0.8;

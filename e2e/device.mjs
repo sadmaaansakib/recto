@@ -45,8 +45,23 @@ await pen([[300, 420, 0.1], [340, 430, 0.4], [400, 425, 0.9], [470, 440, 0.3]]);
 await page.waitForTimeout(150);
 let list = await els();
 assert.equal(list.length, 2);
-const p = list.find((e) => e.p.includes(0.9));
-assert.ok(p && p.p.filter((_, i) => i % 3 === 2).some((v) => v < 0.2)); ok("the pen records pressure");
+const swing = (e) => { const v = e.p.filter((_, i) => i % 3 === 2); return Math.max(...v) - Math.min(...v); };
+const newest = (l) => l.reduce((a, b) => (b.z > a.z ? b : a));
+const low = swing(newest(list));
+assert.ok(low > 0.2 && low < 0.35, `low pressure swing ${low}`); ok("the pen records gentle pressure by default");
+for (const [level, min, max] of [["High", 0.75, 0.85], ["Off", 0, 0]]) {
+  await page.getByRole("button", { name: "Pen settings" }).click();
+  await page.getByRole("radio", { name: level }).click();
+  if (level === "High") await page.screenshot({ path: new URL("./out/14-pen-settings.png", import.meta.url).pathname });
+  await page.getByRole("button", { name: "Close" }).click();
+  await pen([[300, 520, 0.1], [340, 530, 0.4], [400, 525, 0.9], [470, 540, 0.3]]);
+  await page.waitForTimeout(150);
+  const got = swing(newest(await els()));
+  assert.ok(got >= min && got <= max, `${level} swing ${got}`);
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(150);
+}
+ok("pressure can be turned up or off");
 
 const before = await shotHash();
 await swipe([400, 800], [400, 500]);

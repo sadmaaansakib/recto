@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hits, lassoed, recognise, transform } from "../src/ink/geometry.ts";
+import { soften } from "../src/ink/pressure.ts";
 import type { Stroke } from "../src/ink/types.ts";
 import { addDays, daysBetween, review, type Schedule } from "../src/lib/srs.ts";
 
@@ -47,6 +48,15 @@ describe("hold to tidy", () => {
   it("leaves handwriting alone", () => {
     const scribble = Array.from({ length: 80 }, (_, i) => [i * 3, 50 + Math.sin(i / 3) * 25, 0.5]).flat();
     expect(recognise(scribble)).toBeNull();
+  });
+});
+
+describe("pressure sensitivity", () => {
+  it("goes from an even line to the pen's full range", () => {
+    expect([soften(0.1, "off"), soften(0.9, "off")]).toEqual([0.5, 0.5]);
+    const swing = (["off", "low", "medium", "high"] as const).map((l) => soften(0.9, l) - soften(0.1, l));
+    expect([...swing].sort((a, b) => a - b)).toEqual(swing);
+    expect(soften(0.9, "high")).toBeCloseTo(0.9);
   });
 });
 

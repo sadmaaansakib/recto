@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Pressure } from "./pressure.ts";
 
 export type Tool = "pen" | "marker" | "eraser" | "lasso" | "text" | "tape" | "cut" | "hand";
 export type Tools = {
@@ -10,6 +11,7 @@ export type Tools = {
   /** Fingers draw until a pen is seen; after that they only move the page, so a resting palm is safe. */
   finger: boolean;
   penSeen: boolean;
+  pressure: Pressure;
 };
 
 export const INKS = ["#16233f", "#2456c4", "#c4352b", "#1f7a4d", "#8a3ea8", "#c26a00"];
@@ -20,7 +22,7 @@ export const MARKER_WIDTHS = [14, 22, 34];
 const KEY = "recto-tools";
 const initial: Tools = {
   tool: "pen", pen: { c: INKS[0], w: 4.2 }, marker: { c: MARKERS[0], w: 22 },
-  tape: "#7fa89c", textSize: 20, finger: true, penSeen: false,
+  tape: "#7fa89c", textSize: 20, finger: true, penSeen: false, pressure: "low",
 };
 let state: Tools = { ...initial, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
 if (state.tool === "cut") state.tool = "pen";
