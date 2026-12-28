@@ -15,7 +15,7 @@ type Pt = { x: number; y: number };
 type Selection = { page: string; ids: Set<string>; box: Box };
 type Editing = { page: string; id?: string; x: number; y: number; w: number; size: number; c: string; text: string };
 type Action =
-  | { t: "draw"; page: Page; stroke: Stroke; shape?: Shape }
+  | { t: "draw"; page: Page; stroke: Stroke; ahead: number[]; shape?: Shape }
   | { t: "shape"; page: Page; from: Pt; shape: Shape }
   | { t: "erase"; page: Page; ids: Set<string>; at: Pt }
   | { t: "lasso"; page: Page; pts: [number, number][] }
@@ -35,6 +35,8 @@ export type InkHandle = {
 
 const GAP = 28;
 const HANDLE = 9;
+/** A brush swells, so it needs a bigger tip than a pen; a shape's line is drawn at three quarters of its width. */
+const BRUSH = 1.75, SHAPE = 4 / 3;
 const views = new Map<string, { x: number; y: number; scale: number }>();
 const PEER_COLORS = ["#c4352b", "#1f7a4d", "#8a3ea8", "#c26a00", "#0f7f8c"];
 export const peerColor = (id: string) => PEER_COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % PEER_COLORS.length];
@@ -231,7 +233,7 @@ function createEngine(o: {
         else {
           top.fillStyle = action.stroke.c;
           if (action.stroke.tool === "marker") top.globalAlpha = 0.55;
-          top.fill(strokePath(action.stroke, false));
+          top.fill(strokePath(action.ahead.length ? { ...action.stroke, p: [...action.stroke.p, ...action.ahead] } : action.stroke, false));
         }
         top.restore();
       } else if (action.t === "shape") drawEl(top, action.shape, drawOpts);
@@ -526,11 +528,13 @@ function createEngine(o: {
     if (!at) return startPan(s);
     if (tool === "pen" || tool === "marker") {
       const { c, w } = t[tool];
-      action = { t: "draw", page: at.page, stroke: { t: "stroke", tool, c, w, p: [], z: nextRev() } };
+      action = { t: "draw", page: at.page, ahead: [], stroke: tool === "pen" && t.penKind !== "brush"
+        ? { t: "stroke", tool, nib: t.penKind, c, w, p: [], z: nextRev() }
+        : { t: "stroke", tool, c, w: tool === "pen" ? w * BRUSH : w, p: [], z: nextRev() } };
       addPoint(e, s);
     } else if (tool === "shape") {
       const { c, w } = t.pen;
-      action = { t: "shape", page: at.page, from: at, shape: { t: "shape", s: t.shape, c, w, p: [at.x, at.y, at.x, at.y], z: nextRev() } };
+      action = { t: "shape", page: at.page, from: at, shape: { t: "shape", s: t.shape, c, w: w * SHAPE, p: [at.x, at.y, at.x, at.y], z: nextRev() } };
     } else if (tool === "eraser") {
       action = { t: "erase", page: at.page, ids: new Set(), at };
       eraseAt(s);
@@ -548,13 +552,21 @@ function createEngine(o: {
     const pressure = e.pointerType === "pen" && e.pressure ? soften(e.pressure, tools.get().pressure) : 0.5;
     const arr = action.stroke.p;
     const n = arr.length;
-    const far = n < 3 || Math.hypot(p.x - arr[n - 3], p.y - arr[n - 2]) * view.scale > 0.8;
-    if (far) arr.push(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(pressure * 100) / 100);
+    const far = n < 3 || Math.hypot(p.x - arr[n - 3], p.y - arr[n - 2]) * view.scale > 0.5;
+    if (far) arr.push(Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(pressure * 100) / 100);
+  }
+  /** Draws the tip where the pen is about to be, to hide the screen's delay. Never saved. */
+  function lookAhead(e: PointerEvent) {
+    if (action?.t !== "draw") return;
+    const page = action.page, last = action.stroke.p.at(-1) ?? 0.5;
+    action.ahead = e.pointerType !== "pen" ? [] : (e.getPredictedEvents?.() ?? [])
+      .filter((q) => q.timeStamp - e.timeStamp <= 17)
+      .flatMap((q) => { const at = on(page, local(q)); return [at.x, at.y, last]; });
   }
   /** Holding still at the end of a stroke tidies it into a shape. */
   let holdAt: Pt = { x: 0, y: 0 };
   function armHold(s: Pt) {
-    if (action?.t !== "draw" || action.stroke.tool !== "pen" || action.shape) return;
+    if (action?.t !== "draw" || action.stroke.tool !== "pen" || action.shape || !tools.get().tidy) return;
     if (hold && Math.hypot(s.x - holdAt.x, s.y - holdAt.y) < 4) return;
     clearTimeout(hold);
     holdAt = s;
@@ -563,7 +575,7 @@ function createEngine(o: {
       if (action?.t !== "draw") return;
       const found = recognise(action.stroke.p);
       if (!found) return;
-      const { c, w, z } = action.stroke;
+      const { c, w, z } = { ...action.stroke, w: tools.get().pen.w * SHAPE };
       action.shape = { t: "shape", ...found, c, w, z };
       navigator.vibrate?.(8);
       redrawLive();
@@ -592,6 +604,7 @@ function createEngine(o: {
     switch (action.t) {
       case "draw":
         if (!action.shape) for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) addPoint(c, local(c));
+        lookAhead(e);
         armHold(s);
         break;
       case "shape": {

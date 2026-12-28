@@ -5,7 +5,7 @@ import { outline } from "./geometry.ts";
 import { soften, type Pressure } from "./pressure.ts";
 import { strokePath } from "./render.ts";
 import type { ShapeKind } from "./types.ts";
-import { INKS, MARKER_WIDTHS, MARKERS, PEN_WIDTHS, tools, useTools, type Tool } from "./tools.ts";
+import { INKS, MARKER_WIDTHS, MARKERS, PEN_WIDTHS, tools, useTools, type PenKind, type Tool } from "./tools.ts";
 
 const TOOLS: { id: Tool; name: string; key: string; icon: ReactNode }[] = [
   { id: "pen", name: "Pen", key: "P", icon: <PenLine /> },
@@ -78,19 +78,34 @@ const LEVELS: { id: Pressure; name: string; note: string }[] = [
   { id: "off", name: "Off", note: "Every line the same width" },
   { id: "low", name: "Low", note: "A slight change" },
   { id: "medium", name: "Medium", note: "Press harder for thicker" },
-  { id: "high", name: "High", note: "Thin to thick, like a brush" },
+  { id: "high", name: "High", note: "The most change" },
+];
+
+const KINDS: { id: PenKind; name: string; note: string }[] = [
+  { id: "ball", name: "Ballpoint", note: "Crisp and even, for everyday writing" },
+  { id: "fountain", name: "Fountain pen", note: "Broad one way, fine the other" },
+  { id: "brush", name: "Brush pen", note: "Soft and rounded" },
 ];
 
 function PenSettings({ onClose }: { onClose: () => void }) {
   const t = useTools();
   return (
     <Dialog title="Pen settings" onClose={onClose}>
+      <div className="levels" role="radiogroup" aria-label="Pen type">
+        <h3>Pen type</h3>
+        {KINDS.map((k) => (
+          <button key={k.id} type="button" role="radio" aria-checked={t.penKind === k.id} aria-label={k.name} onClick={() => tools.set({ penKind: k.id })}>
+            <span>{k.name}<small>{k.note}</small></span>
+            <Sample kind={k.id} level={t.pressure} />
+          </button>
+        ))}
+      </div>
       <div className="levels" role="radiogroup" aria-label="Pressure sensitivity">
         <h3>Pressure sensitivity</h3>
         {LEVELS.map((l) => (
           <button key={l.id} type="button" role="radio" aria-checked={t.pressure === l.id} aria-label={l.name} onClick={() => tools.set({ pressure: l.id })}>
             <span>{l.name}<small>{l.note}</small></span>
-            <Sample level={l.id} />
+            <Sample kind={t.penKind} level={l.id} />
           </button>
         ))}
       </div>
@@ -99,21 +114,28 @@ function PenSettings({ onClose }: { onClose: () => void }) {
         <input type="checkbox" checked={t.finger} onChange={(e) => tools.set({ finger: e.target.checked })} />
         <span>Draw with finger<small>When off, fingers only move the page.</small></span>
       </label>
+      <label className="check-row">
+        <input type="checkbox" checked={t.tidy} onChange={(e) => tools.set({ tidy: e.target.checked })} />
+        <span>Hold to tidy shapes<small>Pause at the end of a line or circle to straighten it.</small></span>
+      </label>
     </Dialog>
   );
 }
 
-/** The same light-to-heavy stroke at each level, drawn by the real pen. */
-function Sample({ level }: { level: Pressure }) {
+/** The same light-to-heavy loops each time, drawn by the real pen. */
+function Sample({ kind, level }: { kind: PenKind; level: Pressure }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!, x = c.getContext("2d")!;
-    const p = Array.from({ length: 60 }, (_, i) => [8 + i * 2.2, 22 + Math.sin(i / 6) * 9, soften(0.08 + 0.87 * Math.sin((i / 59) * Math.PI) ** 2, level)]).flat();
+    const p = Array.from({ length: 120 }, (_, i) => {
+      const a = i / 5.2;
+      return [14 + i * 0.95 - Math.sin(a) * 9, 22 - Math.cos(a) * 11, soften(0.08 + 0.87 * Math.sin((i / 119) * Math.PI) ** 2, level)];
+    }).flat();
     x.setTransform(2, 0, 0, 2, 0, 0);
     x.clearRect(0, 0, 146, 44);
     x.fillStyle = INKS[0];
-    x.fill(strokePath({ tool: "pen", w: 7, p }));
-  }, [level]);
+    x.fill(strokePath(kind === "brush" ? { tool: "pen", w: 4.6, p } : { tool: "pen", nib: kind, w: 2.8, p }));
+  }, [kind, level]);
   return <canvas ref={ref} width={292} height={88} aria-hidden="true" />;
 }
 

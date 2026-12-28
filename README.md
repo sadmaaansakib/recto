@@ -4,7 +4,7 @@ Handwritten notes, problem practice and study circles in one app. It runs in the
 
 ## What it does
 
-- **Notes.** Pressure-sensitive pen, highlighter, eraser, lasso, typed text, pictures, and ruled, grid, dot, Cornell or blank paper. Hold still at the end of a stroke to tidy it into a line, box, triangle or oval. Import a PDF and write on it. Save any notebook as a PDF.
+- **Notes.** Ballpoint, fountain and brush pens with adjustable pressure, shapes, highlighter, eraser, lasso, typed text, pictures, and ruled, grid, dot, Cornell or blank paper. Hold still at the end of a stroke to tidy it into a line, box, triangle or oval. Import a PDF and write on it. Save any notebook as a PDF.
 - **Tape.** Cover part of a page, then tap it to test yourself.
 - **Problems.** Cut a question out of any page. Solve it on a clean sheet, check it against the answer, and grade yourself. It comes back for a redo on a schedule that always fits in before your exam.
 - **Circles.** Share notebooks with friends and write in them together. Send a problem as a challenge: each person's solution stays sealed until you hand in your own.
@@ -39,7 +39,7 @@ Open the address in Chrome (Android) or Safari (iPad) and choose **Add to Home s
 
 ## Shortcuts
 
-`P` pen, `H` highlighter, `E` eraser, `L` lasso, `T` text, `C` tape, `Q` cut out a problem, `V` move. `Ctrl+Z` undo, `Ctrl+K` search, hold `Space` to drag the page.
+`P` pen, `H` highlighter, `E` eraser, `L` lasso, `S` shapes, `T` text, `C` tape, `Q` cut out a problem, `V` move. `Ctrl+Z` undo, `Ctrl+K` search, hold `Space` to drag the page.
 
 ## How it's built
 

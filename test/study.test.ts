@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { boxOf, dragged, hits, lassoed, outline, recognise, transform } from "../src/ink/geometry.ts";
+import { trace as ink } from "../src/ink/nib.ts";
 import { soften } from "../src/ink/pressure.ts";
 import type { Shape, ShapeKind, Stroke } from "../src/ink/types.ts";
 import { addDays, daysBetween, review, type Schedule } from "../src/lib/srs.ts";
@@ -57,6 +58,31 @@ describe("pressure sensitivity", () => {
     const swing = (["off", "low", "medium", "high"] as const).map((l) => soften(0.9, l) - soften(0.1, l));
     expect([...swing].sort((a, b) => a - b)).toEqual(swing);
     expect(soften(0.9, "high")).toBeCloseTo(0.9);
+  });
+});
+
+describe("pens", () => {
+  const line = (pts: number[][]) => pts.flatMap(([x, y, q = 0.5]) => [x, y, q]);
+  const near = (dots: number[][], x: number, y: number) => Math.min(...dots.map((d) => Math.hypot(d[0] - x, d[1] - y)));
+  it("start and end exactly where the tip did", () => {
+    const dots = ink(line([[10, 10], [12, 14], [15, 21], [22, 24]]), 2.4, "ball").flat();
+    expect(dots[0].slice(0, 2)).toEqual([10, 10]);
+    expect(dots.at(-1)!.slice(0, 2)).toEqual([22, 24]);
+  });
+  it("keep a sharp corner sharp", () => {
+    const v = [...Array.from({ length: 21 }, (_, i) => [i, i * 2]), ...Array.from({ length: 20 }, (_, i) => [21 + i, 38 - i * 2])];
+    const pieces = ink(line(v), 2.4, "ball");
+    expect(near(pieces.flat(), 20, 40)).toBeLessThan(0.01);
+    expect(pieces.length).toBeGreaterThan(1);
+  });
+  it("take out jitter without shrinking a small letter", () => {
+    const o = Array.from({ length: 60 }, (_, i) => [50 + 6 * Math.cos(i / 9.5), 50 + 6 * Math.sin(i / 9.5) + (i % 2 ? 0.12 : -0.12)]);
+    for (const [x, y] of ink(line(o), 2.4, "ball").flat().slice(3, -3)) expect(Math.abs(Math.hypot(x - 50, y - 50) - 6)).toBeLessThan(0.25);
+  });
+  it("hold a ballpoint nearly even, and shade a fountain pen by direction", () => {
+    const at = (nib: "ball" | "fountain", x: number, y: number, q = 0.5) => ink(line([[0, 0, q], [x, y, q], [2 * x, 2 * y, q]]), 2, nib)[0][1][2];
+    expect(at("ball", 9, 0, 0.67) / at("ball", 9, 0, 0.33)).toBeLessThan(1.15);
+    expect(at("fountain", 9, 9) / at("fountain", 9, -9)).toBeGreaterThan(1.6);
   });
 });
 

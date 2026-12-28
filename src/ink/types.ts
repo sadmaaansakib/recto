@@ -1,3 +1,5 @@
+import type { Nib } from "./nib.ts";
+
 export type Paper = "blank" | "ruled" | "grid" | "dots" | "cornell";
 export type PageData = {
   order: number; w: number; h: number; paper: Paper;
@@ -5,8 +7,8 @@ export type PageData = {
 };
 
 type Base = { z: number };
-/** `p` is x, y, pressure repeated, in page units. */
-export type Stroke = Base & { t: "stroke"; tool: "pen" | "marker"; c: string; w: number; p: number[] };
+/** `p` is x, y, pressure repeated, in page units. Without a `nib` it is the soft brush, as all early ink was. */
+export type Stroke = Base & { t: "stroke"; tool: "pen" | "marker"; nib?: Nib; c: string; w: number; p: number[] };
 export type ShapeKind =
   | "line" | "dash" | "arrow" | "arrows"
   | "rect" | "round" | "oval" | "tri" | "right" | "diamond" | "para" | "trap" | "pent" | "hex" | "star"

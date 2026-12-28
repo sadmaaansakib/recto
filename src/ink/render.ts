@@ -1,6 +1,7 @@
 import getStroke from "perfect-freehand";
 import { getFile } from "../lib/files.ts";
 import { boxOf, outline, overlaps } from "./geometry.ts";
+import { outlineInto, trace } from "./nib.ts";
 import type { Box, El, PageData, Stroke } from "./types.ts";
 
 export const FONT = `"Atkinson Hyperlegible Next Variable", system-ui, sans-serif`;
@@ -51,7 +52,12 @@ export function drawPaper(ctx: CanvasRenderingContext2D, page: PageData, scale: 
 // Ink
 
 const paths = new WeakMap<Stroke, Path2D>();
-export function strokePath(e: Pick<Stroke, "tool" | "w" | "p">, done = true): Path2D {
+export function strokePath(e: Pick<Stroke, "tool" | "nib" | "w" | "p">, done = true): Path2D {
+  if (e.nib) {
+    const path = new Path2D();
+    outlineInto(path, trace(e.p, e.w, e.nib));
+    return path;
+  }
   const pts: [number, number, number][] = [];
   for (let i = 0; i < e.p.length; i += 3) pts.push([e.p[i], e.p[i + 1], e.p[i + 2]]);
   const marker = e.tool === "marker";

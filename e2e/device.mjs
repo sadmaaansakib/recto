@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const URL_ = process.env.URL ?? "http://localhost:5198";
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, deviceScaleFactor: Number(process.env.SCALE ?? 1) });
 ctx.setDefaultTimeout(9000);
 const page = await ctx.newPage();
 const errors = [];
@@ -52,7 +52,6 @@ assert.ok(low > 0.2 && low < 0.35, `low pressure swing ${low}`); ok("the pen rec
 for (const [level, min, max] of [["High", 0.75, 0.85], ["Off", 0, 0]]) {
   await page.getByRole("button", { name: "Pen settings" }).click();
   await page.getByRole("radio", { name: level }).click();
-  if (level === "High") await page.screenshot({ path: new URL("./out/14-pen-settings.png", import.meta.url).pathname });
   await page.getByRole("button", { name: "Close" }).click();
   await pen([[300, 520, 0.1], [340, 530, 0.4], [400, 525, 0.9], [470, 540, 0.3]]);
   await page.waitForTimeout(150);
@@ -62,6 +61,31 @@ for (const [level, min, max] of [["High", 0.75, 0.85], ["Off", 0, 0]]) {
   await page.waitForTimeout(150);
 }
 ok("pressure can be turned up or off");
+
+// The same handwriting with each pen, for looking at; the ballpoint is the default.
+assert.equal(newest(await els()).nib, "ball");
+const script = (x, y) => {
+  const out = [[], [], []];
+  for (let i = 0; i <= 150; i++) out[0].push([x + i * 1.1 - Math.sin(i / 6) * 11, y - Math.cos(i / 6) * (i % 76 > 38 ? 22 : 12), 0.25 + 0.4 * Math.abs(Math.sin(i / 12))]);
+  const w = [[0, -20], [10, 14], [22, -14], [34, 14], [46, -20]];
+  for (let k = 0; k < 4; k++) for (let i = 0; i <= 10; i++) out[1].push([x + 205 + w[k][0] + ((w[k + 1][0] - w[k][0]) * i) / 10, y + w[k][1] + ((w[k + 1][1] - w[k][1]) * i) / 10, 0.5]);
+  for (let i = 0; i <= 44; i++) out[2].push([x + 300 + 15 * Math.cos(i / 6.6), y + 15 * Math.sin(i / 6.6), 0.4]);
+  return out;
+};
+for (const [n, name] of ["Ballpoint", "Fountain pen", "Brush pen"].entries()) {
+  await page.getByRole("button", { name: "Pen settings" }).click();
+  await page.getByRole("radio", { name: "Low" }).click();
+  await page.getByRole("radio", { name }).click();
+  if (!n) await page.screenshot({ path: new URL("./out/14-pen-settings.png", import.meta.url).pathname });
+  await page.getByRole("button", { name: "Close" }).click();
+  for (const s of script(180, 640 + n * 90)) await pen(s);
+}
+await page.waitForTimeout(150);
+await page.screenshot({ path: new URL("./out/17-pens.png", import.meta.url).pathname, clip: { x: 150, y: 640, width: 420, height: 310 } });
+assert.deepEqual((await els()).sort((a, b) => a.z - b.z).slice(-9).map((e) => e.nib ?? "brush"), ["ball", "ball", "ball", "fountain", "fountain", "fountain", "brush", "brush", "brush"]);
+for (let i = 0; i < 9; i++) await page.keyboard.press("Control+z");
+await page.waitForTimeout(150);
+assert.equal((await els()).length, 2); ok("ballpoint, fountain pen and brush all write");
 
 const before = await shotHash();
 await swipe([400, 800], [400, 500]);
@@ -128,7 +152,7 @@ await page.evaluate((space) => new Promise((done) => {
       for (let n = 0; n < 4000; n++) {
         const x = 90 + (n % 50) * 13, y = 60 + Math.floor(n / 50) * 12, pts = [];
         for (let i = 0; i < 24; i++) pts.push(x + i * 0.4, y + Math.sin(i / 2 + n) * 4, 0.3 + (i % 5) / 10);
-        st.put({ space, id: "bulk" + n, kind: "el", parent, rev: n + 1, data: { t: "stroke", tool: "pen", c: "#16233f", w: 2.6, p: pts, z: n } });
+        st.put({ space, id: "bulk" + n, kind: "el", parent, rev: n + 1, data: { t: "stroke", tool: "pen", nib: "ball", c: "#16233f", w: 2.4, p: pts, z: n } });
       }
     };
     tx.oncomplete = () => { r.result.close(); done(); };
