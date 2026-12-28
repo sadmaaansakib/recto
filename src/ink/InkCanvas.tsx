@@ -3,7 +3,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import type { Rec } from "../../shared/protocol.ts";
 import { newId, nextRev } from "../lib/ids.ts";
 import type { Draft, Space } from "../lib/space.ts";
-import { boxOf, contains, hits, lassoed, recognise, transform, union } from "./geometry.ts";
+import { boxOf, contains, dragged, hits, lassoed, recognise, transform, union } from "./geometry.ts";
 import { drawEl, drawPage, FONT, LINE, pageToCanvas, strokePath, wrap } from "./render.ts";
 import { soften } from "./pressure.ts";
 import { INKS, tools } from "./tools.ts";
@@ -16,6 +16,7 @@ type Selection = { page: string; ids: Set<string>; box: Box };
 type Editing = { page: string; id?: string; x: number; y: number; w: number; size: number; c: string; text: string };
 type Action =
   | { t: "draw"; page: Page; stroke: Stroke; shape?: Shape }
+  | { t: "shape"; page: Page; from: Pt; shape: Shape }
   | { t: "erase"; page: Page; ids: Set<string>; at: Pt }
   | { t: "lasso"; page: Page; pts: [number, number][] }
   | { t: "move"; from: Pt; dx: number; dy: number }
@@ -233,7 +234,8 @@ function createEngine(o: {
           top.fill(strokePath(action.stroke, false));
         }
         top.restore();
-      } else if (action.t === "erase") {
+      } else if (action.t === "shape") drawEl(top, action.shape, drawOpts);
+      else if (action.t === "erase") {
         top.beginPath();
         top.arc(action.at.x, action.at.y, 9 * px, 0, Math.PI * 2);
         top.fillStyle = "rgba(255,255,255,.7)";
@@ -526,6 +528,9 @@ function createEngine(o: {
       const { c, w } = t[tool];
       action = { t: "draw", page: at.page, stroke: { t: "stroke", tool, c, w, p: [], z: nextRev() } };
       addPoint(e, s);
+    } else if (tool === "shape") {
+      const { c, w } = t.pen;
+      action = { t: "shape", page: at.page, from: at, shape: { t: "shape", s: t.shape, c, w, p: [at.x, at.y, at.x, at.y], z: nextRev() } };
     } else if (tool === "eraser") {
       action = { t: "erase", page: at.page, ids: new Set(), at };
       eraseAt(s);
@@ -589,6 +594,11 @@ function createEngine(o: {
         if (!action.shape) for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) addPoint(c, local(c));
         armHold(s);
         break;
+      case "shape": {
+        const p = on(action.page, s);
+        action.shape = { ...action.shape, p: dragged(action.shape.s, action.from.x, action.from.y, p.x, p.y, e.shiftKey) };
+        break;
+      }
       case "erase":
         for (const c of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) eraseAt(local(c));
         break;
@@ -631,6 +641,9 @@ function createEngine(o: {
     if (a.t === "draw") {
       if (a.shape) commit([el(a.page.id, a.shape)]);
       else if (a.stroke.p.length) commit([el(a.page.id, a.stroke)]);
+    } else if (a.t === "shape") {
+      const [x1, y1, x2, y2] = a.shape.p;
+      if (Math.hypot(x2 - x1, y2 - y1) * view.scale > 8) commit([el(a.page.id, a.shape)]);
     } else if (a.t === "erase") {
       commit(els(a.page.id).filter((r) => a.ids.has(r.id)).map(dropped));
     } else if (a.t === "lasso") {
@@ -785,7 +798,7 @@ function createEngine(o: {
     else if ((k === "delete" || k === "backspace") && selection) removeSelection();
     else if (k === "escape") o.setSelection(null);
     else {
-      const t = ({ p: "pen", h: "marker", e: "eraser", l: "lasso", t: "text", c: "tape", q: "cut", v: "hand" } as const)[k as "p"];
+      const t = ({ p: "pen", h: "marker", e: "eraser", l: "lasso", s: "shape", t: "text", c: "tape", q: "cut", v: "hand" } as const)[k as "p"];
       if (t && !e.repeat && (t as string !== "cut" || o.props().onCut)) tools.set({ tool: t });
     }
   }

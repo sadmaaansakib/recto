@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from "react";
 import type { Pressure } from "./pressure.ts";
+import type { ShapeKind } from "./types.ts";
 
-export type Tool = "pen" | "marker" | "eraser" | "lasso" | "text" | "tape" | "cut" | "hand";
+export type Tool = "pen" | "marker" | "eraser" | "lasso" | "shape" | "text" | "tape" | "cut" | "hand";
 export type Tools = {
   tool: Tool;
   pen: { c: string; w: number };
   marker: { c: string; w: number };
+  shape: ShapeKind;
   tape: string;
   textSize: number;
   /** Fingers draw until a pen is seen; after that they only move the page, so a resting palm is safe. */
@@ -22,7 +24,7 @@ export const MARKER_WIDTHS = [14, 22, 34];
 const KEY = "recto-tools";
 const initial: Tools = {
   tool: "pen", pen: { c: INKS[0], w: 4.2 }, marker: { c: MARKERS[0], w: 22 },
-  tape: "#7fa89c", textSize: 20, finger: true, penSeen: false, pressure: "low",
+  shape: "rect", tape: "#7fa89c", textSize: 20, finger: true, penSeen: false, pressure: "low",
 };
 let state: Tools = { ...initial, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
 if (state.tool === "cut") state.tool = "pen";

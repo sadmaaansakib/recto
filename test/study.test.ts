@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { hits, lassoed, recognise, transform } from "../src/ink/geometry.ts";
+import { boxOf, dragged, hits, lassoed, outline, recognise, transform } from "../src/ink/geometry.ts";
 import { soften } from "../src/ink/pressure.ts";
-import type { Stroke } from "../src/ink/types.ts";
+import type { Shape, ShapeKind, Stroke } from "../src/ink/types.ts";
 import { addDays, daysBetween, review, type Schedule } from "../src/lib/srs.ts";
 
 describe("redo schedule", () => {
@@ -57,6 +57,31 @@ describe("pressure sensitivity", () => {
     const swing = (["off", "low", "medium", "high"] as const).map((l) => soften(0.9, l) - soften(0.1, l));
     expect([...swing].sort((a, b) => a - b)).toEqual(swing);
     expect(soften(0.9, "high")).toBeCloseTo(0.9);
+  });
+});
+
+describe("shapes", () => {
+  const kinds: ShapeKind[] = ["line", "dash", "arrow", "arrows", "rect", "round", "oval", "tri", "right", "diamond", "para", "trap", "pent", "hex", "star", "cylinder", "axes"];
+  it.each(kinds)("%s fills its drag in any direction and can be erased", (s) => {
+    for (const p of [[10, 20, 210, 140], [210, 140, 10, 20]]) {
+      const e: Shape = { t: "shape", s, c: "#000", w: 4, p, z: 1 };
+      const pts = outline(e).flat(), xs = pts.map((q) => q[0]);
+      expect(pts.flat().every(Number.isFinite)).toBe(true);
+      expect(Math.min(...xs)).toBeCloseTo(10, 0);
+      expect(Math.max(...xs)).toBeCloseTo(210, 0);
+      expect(boxOf(e).w).toBeGreaterThanOrEqual(200);
+      expect(hits(e, ...pts[0], 3)).toBe(true);
+    }
+  });
+  it("snaps a nearly square drag, and a nearly level line", () => {
+    expect(dragged("oval", 0, 0, 100, 96)).toEqual([0, 0, 100, 100]);
+    expect(dragged("rect", 0, 0, 100, 60)).toEqual([0, 0, 100, 60]);
+    expect(dragged("arrow", 0, 0, 100, 2)[3]).toBe(0);
+    expect(dragged("rect", 0, 0, 100, 60, true)).toEqual([0, 0, 100, 100]);
+  });
+  it("does not erase across the gap between an arrow's head and tail", () => {
+    const axes: Shape = { t: "shape", s: "axes", c: "#000", w: 2, p: [0, 0, 200, 200], z: 1 };
+    expect(hits(axes, 110, 90, 3)).toBe(false);
   });
 });
 

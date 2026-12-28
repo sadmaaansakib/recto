@@ -278,6 +278,10 @@ main { min-width: 0; min-height: 0; overflow: auto; background: var(--desk); }
 .dialog form { display: grid; gap: 18px; }
 .dialog footer { margin-top: 4px; }
 .dialog footer .danger:first-child { margin-right: auto; }
+.shapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.shapes button { flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 0.86rem; line-height: 1.2; border-width: 2px; }
+.shapes [aria-checked="true"] { border-color: var(--ink); }
+.shapes svg { width: 60px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .levels { display: grid; gap: 8px; }
 .levels button { justify-content: space-between; min-height: 60px; padding: 4px 8px 4px 14px; border-width: 2px; text-align: left; }
 .levels [aria-checked="true"] { border-color: var(--ink); }
@@ -309,6 +313,9 @@ main { min-width: 0; min-height: 0; overflow: auto; background: var(--desk); }
 
 .phone-only { display: none; }
 .phone-only button { margin-top: 14px; }
+
+/* Portrait tablets: keep every tool on one row. */
+@media (min-width: 761px) and (max-width: 900px) { .toolbar .icon { width: 36px; } }
 
 @media (max-width: 1080px) {
   .today { grid-template-columns: minmax(0, 1fr); gap: 38px; }

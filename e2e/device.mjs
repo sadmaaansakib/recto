@@ -88,6 +88,29 @@ await pen([[250, 690, 0.5], [250, 701, 0.5], [250, 712, 0.5]], 2);
 await page.waitForTimeout(100);
 assert.equal((await els()).length, 2); ok("the pen's side button erases");
 
+// Every shape in the picker, drawn on its own page.
+const base = (await els()).length;
+await page.getByRole("button", { name: "Add page" }).click();
+await page.getByRole("radio", { name: "Blank" }).click();
+await page.waitForTimeout(300);
+const openPicker = () => page.getByRole("button", { name: "Shapes" }).click();
+await openPicker();
+const names = await page.getByRole("dialog").getByRole("radio").allInnerTexts();
+await page.screenshot({ path: new URL("./out/15-shape-picker.png", import.meta.url).pathname });
+for (const [i, name] of names.entries()) {
+  if (i) await openPicker();
+  await page.getByRole("dialog").getByRole("radio", { name: name.trim(), exact: true }).click();
+  const x = 70 + (i % 4) * 180, y = 220 + Math.floor(i / 4) * 150;
+  await pen([[x, y, 0.5], [x + 60, y + 50, 0.5], [x + 130, y + 95, 0.5]]);
+}
+await page.waitForTimeout(200);
+const kinds = new Set((await els()).filter((e) => e.t === "shape").map((e) => e.s));
+assert.equal(kinds.size, names.length);
+await page.screenshot({ path: new URL("./out/16-shapes.png", import.meta.url).pathname });
+for (const _ of names) await page.keyboard.press("Control+z");
+await page.waitForTimeout(200);
+assert.equal((await els()).length, base); ok(`all ${names.length} shapes draw and undo`);
+
 await page.waitForFunction(() => navigator.serviceWorker.controller);
 await ctx.setOffline(true);
 await page.reload();

@@ -1,8 +1,10 @@
-import { Eraser, Hand, Highlighter, Lasso, PenLine, RectangleHorizontal, Scissors, SlidersHorizontal, Type } from "lucide-react";
+import { Eraser, EyeOff, Hand, Highlighter, Lasso, PenLine, Scissors, Shapes, SlidersHorizontal, Type } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "../ui/ui.tsx";
+import { outline } from "./geometry.ts";
 import { soften, type Pressure } from "./pressure.ts";
 import { strokePath } from "./render.ts";
+import type { ShapeKind } from "./types.ts";
 import { INKS, MARKER_WIDTHS, MARKERS, PEN_WIDTHS, tools, useTools, type Tool } from "./tools.ts";
 
 const TOOLS: { id: Tool; name: string; key: string; icon: ReactNode }[] = [
@@ -10,8 +12,9 @@ const TOOLS: { id: Tool; name: string; key: string; icon: ReactNode }[] = [
   { id: "marker", name: "Highlighter", key: "H", icon: <Highlighter /> },
   { id: "eraser", name: "Eraser", key: "E", icon: <Eraser /> },
   { id: "lasso", name: "Lasso", key: "L", icon: <Lasso /> },
+  { id: "shape", name: "Shapes", key: "S", icon: <Shapes /> },
   { id: "text", name: "Text", key: "T", icon: <Type /> },
-  { id: "tape", name: "Tape: cover something, tap to reveal", key: "C", icon: <RectangleHorizontal /> },
+  { id: "tape", name: "Tape: cover something, tap to reveal", key: "C", icon: <EyeOff /> },
   { id: "cut", name: "Cut out a problem", key: "Q", icon: <Scissors /> },
   { id: "hand", name: "Move and read", key: "V", icon: <Hand /> },
 ];
@@ -19,14 +22,15 @@ const TOOLS: { id: Tool; name: string; key: string; icon: ReactNode }[] = [
 export function Toolbar({ cut, extra }: { cut?: boolean; extra?: ReactNode }) {
   const t = useTools();
   const [settings, setSettings] = useState(false);
-  const inking = t.tool === "pen" || t.tool === "marker";
+  const [picking, setPicking] = useState(false);
+  const inking = t.tool === "pen" || t.tool === "marker" || t.tool === "shape";
   const colors = t.tool === "marker" ? MARKERS : INKS;
   const widths = t.tool === "marker" ? MARKER_WIDTHS : PEN_WIDTHS;
   return (
     <div className="toolbar" role="toolbar" aria-label="Writing tools">
       <div className="tools">
         {TOOLS.filter((x) => cut || x.id !== "cut").map((x) => (
-          <button key={x.id} className="icon" aria-pressed={t.tool === x.id} aria-label={x.name} title={`${x.name} (${x.key})`} onClick={() => tools.set({ tool: x.id })}>
+          <button key={x.id} className="icon" aria-pressed={t.tool === x.id} aria-label={x.name} title={`${x.name} (${x.key})`} onClick={() => { tools.set({ tool: x.id }); if (x.id === "shape") setPicking(true); }}>
             {x.icon}
           </button>
         ))}
@@ -42,7 +46,7 @@ export function Toolbar({ cut, extra }: { cut?: boolean; extra?: ReactNode }) {
       {inking && (
         <div className="tools">
           {widths.map((w, i) => {
-            const kind = t.tool as "pen" | "marker";
+            const kind = t.tool === "marker" ? "marker" : "pen";
             return (
               <button key={w} className="icon width" aria-pressed={t[kind].w === w} aria-label={["Fine", "Medium", "Broad"][i]} onClick={() => tools.set({ [kind]: { ...t[kind], w } })}>
                 <i style={{ height: [2, 4, 8][i] }} />
@@ -64,6 +68,7 @@ export function Toolbar({ cut, extra }: { cut?: boolean; extra?: ReactNode }) {
         <button className="icon" aria-label="Pen settings" title="Pen settings" onClick={() => setSettings(true)}><SlidersHorizontal /></button>
       </div>
       {extra}
+      {picking && <ShapePicker onClose={() => setPicking(false)} />}
       {settings && <PenSettings onClose={() => setSettings(false)} />}
     </div>
   );
@@ -110,4 +115,39 @@ function Sample({ level }: { level: Pressure }) {
     x.fill(strokePath({ tool: "pen", w: 7, p }));
   }, [level]);
   return <canvas ref={ref} width={292} height={88} aria-hidden="true" />;
+}
+
+const SHAPES: { title: string; items: [ShapeKind, string][] }[] = [
+  { title: "Lines", items: [["line", "Line"], ["dash", "Dashed line"], ["arrow", "Arrow"], ["arrows", "Double arrow"]] },
+  { title: "Shapes", items: [
+    ["rect", "Rectangle"], ["round", "Rounded box"], ["oval", "Circle"], ["tri", "Triangle"],
+    ["right", "Right triangle"], ["diamond", "Diamond"], ["para", "Parallelogram"], ["trap", "Trapezium"],
+    ["pent", "Pentagon"], ["hex", "Hexagon"], ["star", "Star"],
+  ] },
+  { title: "Diagrams", items: [["axes", "Graph axes"], ["cylinder", "Cylinder"]] },
+];
+
+function ShapePicker({ onClose }: { onClose: () => void }) {
+  const t = useTools();
+  return (
+    <Dialog title="Shapes" onClose={onClose}>
+      {SHAPES.map((g) => (
+        <section key={g.title}>
+          <h3>{g.title}</h3>
+          <div className="shapes" role="radiogroup" aria-label={g.title}>
+            {g.items.map(([id, name]) => (
+              <button key={id} type="button" role="radio" aria-checked={t.shape === id} onClick={() => { tools.set({ tool: "shape", shape: id }); onClose(); }}>
+                <svg viewBox="0 0 60 44" aria-hidden="true">
+                  {outline({ s: id, w: 1, p: ["line", "dash", "arrow", "arrows"].includes(id) ? [9, 36, 51, 8] : id === "oval" ? [12, 4, 48, 40] : [7, 5, 53, 39] })
+                    .map((l, i) => <polyline key={i} points={l.join(" ")} strokeDasharray={id === "dash" ? "6 6" : undefined} />)}
+                </svg>
+                {name}
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+      <p className="hint">Drag on the page to draw. Use the lasso to move, resize or recolour a shape.</p>
+    </Dialog>
+  );
 }

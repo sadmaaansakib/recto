@@ -7,7 +7,12 @@ export type PageData = {
 type Base = { z: number };
 /** `p` is x, y, pressure repeated, in page units. */
 export type Stroke = Base & { t: "stroke"; tool: "pen" | "marker"; c: string; w: number; p: number[] };
-export type Shape = Base & { t: "shape"; s: "line" | "rect" | "oval" | "tri"; c: string; w: number; p: number[] };
+export type ShapeKind =
+  | "line" | "dash" | "arrow" | "arrows"
+  | "rect" | "round" | "oval" | "tri" | "right" | "diamond" | "para" | "trap" | "pent" | "hex" | "star"
+  | "cylinder" | "axes";
+/** `p` is two opposite corners (or the two ends of a line). A tidied triangle keeps its three corners instead. */
+export type Shape = Base & { t: "shape"; s: ShapeKind; c: string; w: number; p: number[] };
 export type Text = Base & { t: "text"; x: number; y: number; w: number; h: number; size: number; c: string; text: string };
 export type Image = Base & { t: "image"; x: number; y: number; w: number; h: number; file: string };
 export type Tape = Base & { t: "tape"; x: number; y: number; w: number; h: number; c: string };

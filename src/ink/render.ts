@@ -126,7 +126,8 @@ export function drawEl(ctx: CanvasRenderingContext2D, e: El, o: DrawOpts, id = "
       if (e.s === "oval") {
         const [x1, y1, x2, y2] = e.p;
         ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
-      } else outline(e).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      } else for (const line of outline(e)) line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      if (e.s === "dash") ctx.setLineDash([e.w * 2.6, e.w * 2.4]);
       ctx.stroke();
       break;
     }
