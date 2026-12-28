@@ -174,14 +174,14 @@ try {
 
   // Rename moves nothing and uploads nothing; a file put in the bin is made again.
   await page.goto(book);
-  await btn("Details").click();
+  await btn("Waves").click();
   await page.getByLabel("Title").fill("Waves and optics");
   await btn("Save details").click();
   await until(() => pdfs()[0].name === "Waves and optics.pdf", "renamed in Drive", 9000);
   assert.equal(pdfs()[0].saves, 2);
   files.get("f3").trashed = true;
   await now();
-  await until(() => pdfs().length === 2 && pdfs()[1].saves === 1, "made again after being binned"); ok("rename follows, and a binned copy is replaced");
+  await until(() => pdfs().length === 2 && pdfs()[1].saves === 1, "made again after being binned"); await page.locator(".desk-head h1").getByText("Waves and optics").waitFor(); ok("rename from the title follows, and a binned copy is replaced");
 } catch (e) {
   await shot("fail-notes");
   console.log("FAIL", e.message);

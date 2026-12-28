@@ -176,7 +176,7 @@ export function NotebookSettings({ id, data, onClose }: { id: string; data: Note
   return (
     <Dialog title="Notebook details" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); lib.patch(id, { title: f.title.trim() || "Untitled", course: f.course }); queueDrive(id, 3000); onClose(); }}>
-        <Field label="Title"><input autoFocus value={f.title} onChange={(e) => set({ ...f, title: e.target.value })} /></Field>
+        <Field label="Title"><input autoFocus onFocus={(e) => e.target.select()} value={f.title} onChange={(e) => set({ ...f, title: e.target.value })} /></Field>
         <Field label="Course">
           <select value={f.course} onChange={(e) => set({ ...f, course: e.target.value })}>
             <option value="">No course</option>

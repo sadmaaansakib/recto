@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, FileDown, FilePlus2, ImagePlus, Moon, PanelLeft, Redo2, Settings2, Sun, Trash2, Undo2, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, FileDown, FilePlus2, ImagePlus, Moon, PanelLeft, Pencil, Redo2, Settings2, Sun, Trash2, Undo2, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "wouter";
 import type { Rec } from "../../shared/protocol.ts";
@@ -117,7 +117,7 @@ export default function NotebookScreen({ id }: { id: string }) {
       <header className="desk-head">
         <Link href={book?.data.course ? "/course/" + book.data.course : share ? "/circle/" + share.circleId : "/"} className="icon" aria-label="Back"><ArrowLeft /></Link>
         <button className="icon" aria-pressed={strip} aria-label="Pages" title="Pages" onClick={() => setStrip(!strip)}><PanelLeft /></button>
-        <h1>{title}<small>{pages.length ? `${at + 1} of ${pages.length}` : ""}{course ? `, ${course.data.name}` : share && !mine ? `, from ${share.ownerName}` : ""}</small></h1>
+        <h1>{mine ? <button className="rename" title="Rename" aria-description="Rename" onClick={() => setDialog("settings")}><span>{title}</span><Pencil /></button> : title}<small>{pages.length ? `${at + 1} of ${pages.length}` : ""}{course ? `, ${course.data.name}` : share && !mine ? `, from ${share.ownerName}` : ""}</small></h1>
         <div className="people">
           {peers.map((p) => <span key={p.userId} title={p.name + " is here"} style={{ background: peerColor(p.userId) }}>{p.name.slice(0, 1).toUpperCase()}</span>)}
         </div>

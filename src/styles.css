@@ -203,6 +203,11 @@ main { min-width: 0; min-height: 0; overflow: auto; background: var(--desk); }
 .desk-head h1 { flex: 1; min-width: 0; font-size: 1.05rem; line-height: 1.25; letter-spacing: -0.01em; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .desk-head h1 small { display: block; overflow: hidden; text-overflow: ellipsis; }
 .desk-head .primary { margin-left: 8px; }
+.rename { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; cursor: pointer; border-radius: 6px; padding: 2px 6px; margin: -2px -6px; vertical-align: top; }
+.rename:hover:not(:disabled) { background: rgba(22, 35, 63, 0.07); }
+.rename:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.rename span { overflow: hidden; text-overflow: ellipsis; }
+.rename svg.lucide { width: 14px; height: 14px; color: var(--ink-soft); }
 .sync { font-size: 0.88rem; color: var(--ink-soft); padding: 0 8px; white-space: nowrap; }
 .people { display: flex; }
 .people span { width: 30px; height: 30px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-weight: 650; font-size: 0.9rem; border: 2px solid #fff; margin-left: -6px; }
@@ -257,7 +262,7 @@ main { min-width: 0; min-height: 0; overflow: auto; background: var(--desk); }
   --paper: #20272b; --ink: #e9eff1; --ink-soft: #a5b2b8; --line: #3d484d; --desk: #181d20; --desk-deep: #181d20; --blue: #8fb1ff; --red: #ff8f84;
   color: var(--ink); color-scheme: dark;
 }
-.desk:has(.ink.night) .choice[aria-pressed="true"], .desk:has(.ink.night) .width[aria-pressed="true"], .desk:has(.ink.night) .pen[aria-checked="true"], .desk:has(.ink.night) .icon:hover:not([aria-pressed="true"]) { background: rgba(255, 255, 255, 0.16); }
+.desk:has(.ink.night) .choice[aria-pressed="true"], .desk:has(.ink.night) .width[aria-pressed="true"], .desk:has(.ink.night) .pen[aria-checked="true"], .desk:has(.ink.night) .rename:hover, .desk:has(.ink.night) .icon:hover:not([aria-pressed="true"]) { background: rgba(255, 255, 255, 0.16); }
 .desk:has(.ink.night) .toolbar .swatch:not([aria-pressed="true"], .any) { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
 .desk:has(.ink.night) .pen svg { filter: drop-shadow(0 0 1px #fff); }
 .desk:has(.ink.night) .levels canvas { background: #fff; border-radius: 6px; }
