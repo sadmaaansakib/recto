@@ -94,9 +94,13 @@ try {
   await btn("Undo").click();
   await btn("Writing").click(); ok("stickers, and a lasso that picks by type");
 
-  await btn("Add page").click();
-  await page.getByRole("radio", { name: "Change page 1" }).click();
+  await btn("Page colour and lines").click();
+  await page.getByRole("radio", { name: "Pale blue" }).click();
+  await until(async () => (await recs("page"))[0].tint === "#eaf3fb", "colour changed");
+  await page.getByRole("radio", { name: "Cream" }).click();
   await page.getByRole("radio", { name: "Isometric" }).click();
+  await shot("29-style");
+  await btn("Done").click();
   await until(async () => (await recs("page"))[0].paper === "iso", "paper changed");
   assert.equal((await recs("page")).length, 1);
   await btn("Pages").click();
@@ -104,7 +108,12 @@ try {
   await until(async () => (await recs("page")).length === 2 && (await els()).length === 8, "page copied with its ink");
   await btn("Pages").click();
   for (const paper of ["Week plan", "Day plan", "Music", "To do"]) { await btn("Add page").click(); await page.getByRole("radio", { name: paper }).click(); await page.waitForTimeout(150); }
-  assert.equal((await recs("page")).length, 6); ok("change paper, duplicate a page, planner pages");
+  assert.equal((await recs("page")).length, 6);
+  await btn("Page colour and lines").click();
+  await page.getByRole("radio", { name: "Pale green" }).click();
+  await btn("Use on all 6 pages").click();
+  await until(async () => (await recs("page")).every((p) => p.paper === "todo" && p.tint === "#eaf5ec"), "every page changed");
+  ok("change paper, duplicate a page, planner pages");
   await shot("22-planner");
   await page.goto(book);
   await page.locator(".ink-live").waitFor();

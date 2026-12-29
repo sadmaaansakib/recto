@@ -57,7 +57,7 @@ await Promise.all([360, 412].map(async (width) => {
     await page.getByLabel("Title").fill("Lecture notes on dynamic programming");
     await btn("Create notebook").click();
     await page.locator(".ink-live").waitFor(); await look("notebook");
-    for (const [open, name] of [["Pen settings", "pen-settings"], ["Stickers", "stickers"], ["Shapes", "shapes"], ["Make a PDF", "pdf"], ["Add page", "add-page"], ["Share", "share"]]) {
+    for (const [open, name] of [["Pen settings", "pen-settings"], ["Stickers", "stickers"], ["Shapes", "shapes"], ["Make a PDF", "pdf"], ["Add page", "add-page"], ["Page colour and lines", "style"], ["Share", "share"]]) {
       await btn(open).click(); await look(name); await btn("Close").click();
     }
     await btn("Pages").click(); await look("pages");
