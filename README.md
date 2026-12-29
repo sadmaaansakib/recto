@@ -68,7 +68,7 @@ Everything is a record in a space. Changes save to the device first (IndexedDB),
 npm test
 ```
 
-`e2e/run.mjs` drives two people through the whole app, `e2e/device.mjs` covers pen, touch and offline, and `e2e/notes.mjs` covers the writing tools, PDFs and Drive with a stand-in for Google. Each says at the top how to start it. Both need Playwright.
+`e2e/run.mjs` drives two people through the whole app, `e2e/device.mjs` covers pen, touch and offline, `e2e/phone.mjs` checks phone layouts, and `e2e/notes.mjs` covers the writing tools, PDFs and Drive with a stand-in for Google. Each says at the top how to start it. Both need Playwright.
 
 ## Known limits
 

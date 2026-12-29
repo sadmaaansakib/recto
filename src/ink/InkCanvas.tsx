@@ -342,15 +342,16 @@ function createEngine(o: {
     const vw = size.w / view.scale, vh = size.h / view.scale, half = widest() / 2;
     const room = Math.max(0, half + 40 - vw / 2);
     view.x = Math.max(-room, Math.min(room, view.x + vw / 2)) - vw / 2;
-    const pad = 128 / view.scale;
-    view.y = total + 2 * pad <= vh ? Math.max(-pad, Math.min(view.y, 0)) : Math.max(-pad, Math.min(total + pad - vh * 0.6, view.y));
-    if (total + pad * 2 <= vh) view.y = -(vh - total) / 2;
+    const top = above() / view.scale, spare = vh - total - top - 128 / view.scale;
+    view.y = spare >= 0 ? -top - spare / 2 : Math.max(-top, Math.min(total + 128 / view.scale - vh * 0.6, view.y));
     views.set(o.props().viewKey, { ...view });
   }
+  /** Room to leave above a page. The tools sit there, except on phones, where they are at the bottom. */
+  const above = () => (innerWidth <= 760 ? 16 : 128);
   function fit() {
     const first = !view.scale;
     const k = Math.min((size.w - (size.w < 700 ? 16 : 72)) / widest(), 1.35);
-    const y = first ? -128 / k : view.y;
+    const y = first ? -above() / k : view.y;
     view = { scale: k, x: -size.w / k / 2, y };
     clampView();
     redraw();
@@ -873,7 +874,7 @@ function createEngine(o: {
     zoom: (k: number) => zoomAt(k, { x: size.w / 2, y: size.h / 2 }),
     goTo(i: number) {
       if (tops[i] === undefined) return;
-      view.y = tops[i] - 128 / view.scale;
+      view.y = tops[i] - above() / view.scale;
       clampView();
       redraw();
     },
