@@ -175,6 +175,24 @@ await page.locator(".ink-live").waitFor();
 assert.equal((await els()).length, 2); ok("opens with no internet");
 await ctx.setOffline(false);
 
+// Updates: a bad saved file is ignored, a missing one is an error, and the version before is kept.
+const upd = await page.evaluate(async () => {
+  const name = (await caches.keys())[0], c = await caches.open(name);
+  const path = (await c.keys()).map((r) => new URL(r.url).pathname).find((p) => /assets\/pdf-/.test(p));
+  await c.put(path, new Response("<!doctype html>", { headers: { "content-type": "text/html" } }));
+  const healed = await import(path).then(() => true, () => false);
+  const missing = (await fetch("/assets/pdf-gone.js")).status;
+  // A second scope gets its own install, since the worker in use cannot be reinstalled.
+  await caches.delete(name);
+  await caches.open("recto-older"); await caches.open("recto-before");
+  const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/icon.svg" });
+  for (let i = 0; i < 100 && reg.active?.state !== "activated"; i++) await new Promise((ok) => setTimeout(ok, 50));
+  await new Promise((ok) => setTimeout(ok, 200));
+  await reg.unregister();
+  return { healed, missing, kept: (await caches.keys()).map((k) => (k === name ? "now" : k)).sort() };
+});
+assert.deepEqual(upd, { healed: true, missing: 404, kept: ["now", "recto-before"] }); ok("updates don't break an open tab or keep a bad file");
+
 // 4,000 strokes is about ten full pages of writing; put them all on one.
 await page.evaluate((space) => new Promise((done) => {
   const r = indexedDB.open("recto");

@@ -35,7 +35,12 @@ export function toast(text: string, bad = false) {
   emit();
   setTimeout(() => { toasts = toasts.filter((x) => x !== t); emit(); }, bad ? 7000 : 3600);
 }
-export const complain = (e: unknown) => toast(e instanceof Error ? e.message : String(e), true);
+/** Each browser words it differently when part of the app is missing, which happens to a tab left open through an update. */
+const OUTDATED = /dynamically imported module|importing a module script/i;
+export const complain = (e: unknown) => {
+  const text = e instanceof Error ? e.message : String(e);
+  toast(OUTDATED.test(text) ? (navigator.onLine ? "Recto was updated. Refresh the page, then try again." : "This needs the internet the first time. Connect, then try again.") : text, true);
+};
 export function Toasts() {
   const list = useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => toasts);
   return <div className="toasts" role="status">{list.map((t) => <p key={t.id} className={t.bad ? "bad" : ""}>{t.text}</p>)}</div>;

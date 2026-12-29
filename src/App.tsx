@@ -13,8 +13,16 @@ import { Today } from "./screens/Today.tsx";
 import { CourseForm } from "./ui/forms.tsx";
 import { Toasts } from "./ui/ui.tsx";
 
-const NotebookScreen = lazy(() => import("./screens/Notebook.tsx"));
-const QuestionScreen = lazy(() => import("./screens/Question.tsx"));
+/** A tab left open through an update can be missing a screen. Reloading gets the new one; once a minute at most. */
+function refresh(e: unknown): Promise<never> {
+  const last = Number(sessionStorage.getItem("recto-refreshed"));
+  if (!navigator.onLine || Date.now() - last < 60_000) throw e;
+  sessionStorage.setItem("recto-refreshed", String(Date.now()));
+  location.reload();
+  return new Promise(() => {});
+}
+const NotebookScreen = lazy(() => import("./screens/Notebook.tsx").catch(refresh));
+const QuestionScreen = lazy(() => import("./screens/Question.tsx").catch(refresh));
 
 export function App() {
   const booted = useBooted();
