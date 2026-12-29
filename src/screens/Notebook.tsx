@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, FileDown, FilePlus2, ImagePlus, Moon, Palette, PanelLeft, Pencil, Redo2, Settings2, Sun, Trash2, Undo2, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, FileDown, FilePlus2, ImagePlus, Moon, PanelLeft, Pencil, Redo2, Settings2, Sun, Trash2, Undo2, UserPlus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "wouter";
 import type { Rec } from "../../shared/protocol.ts";
@@ -30,10 +30,11 @@ export default function NotebookScreen({ id }: { id: string }) {
   const [at, setAt] = useState(0);
   const [can, setCan] = useState({ undo: false, redo: false });
   const [strip, setStrip] = useState(false);
-  const [dialog, setDialog] = useState<"page" | "style" | "share" | "settings" | "pdf" | null>(null);
+  const [dialog, setDialog] = useState<"page" | "share" | "settings" | "pdf" | null>(null);
   const [cut, setCut] = useState<{ image: string; page: Rec<PageData> } | null>(null);
   const [busy, setBusy] = useState("");
   const [tint, setTint] = useState<string | null>(null);
+  const [change, setChange] = useState(false);
   const { night } = useTools();
   const drive = useDrive();
   const [params] = useSearchParams();
@@ -61,7 +62,9 @@ export default function NotebookScreen({ id }: { id: string }) {
   };
   const paperTint = tint ?? pages[at]?.data.tint ?? TINTS[0];
   const addPage = (paper: Paper) => {
+    const here = pages[at];
     setDialog(null);
+    if (change && here) return s.patch(here.id, { paper, tint: paperTint === TINTS[0] ? undefined : paperTint });
     addPages(s, [newPage(orderAfter(at), paper, paperTint)]);
     setTimeout(() => ink.current?.goTo(at + 1), 60);
   };
@@ -122,8 +125,7 @@ export default function NotebookScreen({ id }: { id: string }) {
         {!me && busy && <span className="sync">{busy}</span>}
         <button className="icon" aria-label="Undo" title="Undo" disabled={!can.undo} onClick={() => ink.current?.undo()}><Undo2 /></button>
         <button className="icon" aria-label="Redo" title="Redo" disabled={!can.redo} onClick={() => ink.current?.redo()}><Redo2 /></button>
-        {!readOnly && <button className="icon" aria-label="Add page" title="Add page" onClick={() => { setTint(null); setDialog("page"); }}><FilePlus2 /></button>}
-        {!readOnly && <button className="icon" aria-label="Page colour and lines" title="Page colour and lines" disabled={!pages[at]} onClick={() => setDialog("style")}><Palette /></button>}
+        {!readOnly && <button className="icon" aria-label="Add page" title="Add page" onClick={() => { setChange(false); setTint(null); setDialog("page"); }}><FilePlus2 /></button>}
         {!readOnly && (
           <label className="icon" title="Add picture"><ImagePlus /><input type="file" accept="image/*" className="sr" aria-label="Add picture" onChange={(e) => { const f = e.target.files?.[0]; if (f) void addImage(f); e.target.value = ""; }} /></label>
         )}
@@ -144,12 +146,17 @@ export default function NotebookScreen({ id }: { id: string }) {
         </div>
       </div>
       {dialog === "page" && (
-        <Dialog wide title="Add a page" onClose={() => setDialog(null)}>
-          <PaperPicker value={null} onChange={addPage} tint={paperTint} onTint={setTint} />
+        <Dialog wide title={change ? "Change this page's paper" : "Add a page"} onClose={() => setDialog(null)}>
+          {!!pages.length && !pages[at]?.data.file && (
+            <div className="segments" role="radiogroup" aria-label="What to do">
+              <button role="radio" aria-checked={!change} onClick={() => setChange(false)}>Add after page {at + 1}</button>
+              <button role="radio" aria-checked={change} onClick={() => setChange(true)}>Change page {at + 1}</button>
+            </div>
+          )}
+          <PaperPicker value={change ? pages[at]?.data.paper ?? null : null} onChange={addPage} tint={paperTint} onTint={setTint} />
           <label className="field"><span>Or add the pages of a PDF at the end</span><input type="file" accept="application/pdf" disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void addPdf(f); }} /></label>
         </Dialog>
       )}
-      {dialog === "style" && pages[at] && <PageStyle s={s} pages={pages} at={at} onClose={() => setDialog(null)} />}
       {dialog === "settings" && book && <NotebookSettings id={id} data={book.data} onClose={() => setDialog(null)} />}
       {dialog === "pdf" && <PdfDialog s={s} title={title} book={book?.data} pages={pages} at={at} onClose={() => setDialog(null)} />}
       {dialog === "share" && <ShareDialog id={id} title={title} onClose={() => setDialog(null)} />}
@@ -158,34 +165,6 @@ export default function NotebookScreen({ id }: { id: string }) {
           from={{ notebook: id, page: cut.page.id, label: `${title}, page ${pages.findIndex((p) => p.id === cut.page.id) + 1}` }} />
       )}
     </div>
-  );
-}
-
-/** Changes the page being looked at. Each tap shows on the page straight away. */
-function PageStyle({ s, pages, at, onClose }: { s: Space; pages: Rec<PageData>[]; at: number; onClose: () => void }) {
-  // Hold on to the page that was open, in case a friend adds or moves one meanwhile.
-  const [id] = useState(pages[at].id);
-  const page = pages.find((p) => p.id === id);
-  if (!page) return null;
-  const plain = pages.filter((p) => !p.data.file);
-  const { paper, tint } = page.data;
-  return (
-    <Dialog wide title={`Page ${pages.indexOf(page) + 1} colour and lines`} onClose={onClose}>
-      {page.data.file ? <p>This page came from a PDF or a picture, so its background can't be changed.</p> : (
-        <>
-          <PaperPicker value={paper} onChange={(paper) => s.patch(id, { paper })} tint={tint ?? TINTS[0]} onTint={(t) => s.patch(id, { tint: t === TINTS[0] ? undefined : t })} />
-          <p className="hint">Your writing stays where it is.</p>
-          <footer>
-            {plain.length > 1 && <button onClick={() => {
-              s.put(...plain.map((p) => ({ id: p.id, kind: p.kind, parent: p.parent, data: { ...p.data, paper, tint } })));
-              toast(`All ${plain.length} pages changed`);
-              onClose();
-            }}>Use on all {plain.length} pages</button>}
-            <button className="primary" onClick={onClose}>Done</button>
-          </footer>
-        </>
-      )}
-    </Dialog>
   );
 }
 
